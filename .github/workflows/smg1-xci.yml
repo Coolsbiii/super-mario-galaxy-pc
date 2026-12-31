@@ -55,9 +55,10 @@ jobs:
           ls -l build/xci/ | tee -a build/xci/fetch.txt
       - name: Unpack the archive
         run: |
+          mkdir -p build/xci/out
           cd build/xci
           for f in *.rar; do [ -f "$f" ] && unar -f -q -o out "$f" || true; done
-          find out -type f | head -20
+          find out -type f | head -20 || true
           du -sh out 2>/dev/null || true
       - name: Build hactool and fetch prod.keys
         run: |

@@ -42,12 +42,24 @@ def resolve(url, timeout_s=240.0):
     headed = os.environ.get("VIKING_HEADED", "") == "1"
     with sync_playwright() as p:
         args = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-blink-features=AutomationControlled"]
-        browser = p.chromium.launch(headless=not headed, args=args)
-        ctx = browser.new_context(viewport={"width": 1280, "height": 900}, user_agent=UA, locale="en-US")
-        ctx.add_init_script("Object.defineProperty(Navigator.prototype, 'webdriver', {get: () => undefined});")
+        browser = p.chromium.launch(headless=not headed, args=args, ignore_default_args=["--enable-automation"])
+        ctx = browser.new_context(viewport={"width": 1280, "height": 900}, locale="en-US")
+        ctx.add_init_script(
+            """
+            window.addEventListener('message', (e) => {
+                try {
+                    const d = e.data;
+                    if (d && typeof d === 'object' && String(d.type || '').startsWith('cap:')) {
+                        console.log('CAPMSG ' + JSON.stringify(d).slice(0, 1600));
+                    }
+                } catch (_) {}
+            });
+            """
+        )
         page = ctx.new_page()
         log(f"launch: headed={headed}")
-        page.on("console", lambda m: log("console:", m.type, m.text[:160]) if m.type in ("error", "warning") else None)
+        page.on("console",
+                lambda m: log("console:", m.type, m.text[:1600]) if (m.type in ("error", "warning") or "CAPMSG" in m.text) else None)
         page.on("request", lambda r: log("req:", r.method, r.url[:150]) if ("cap." in r.url or r.method == "POST") else None)
 
         def on_response(r):
