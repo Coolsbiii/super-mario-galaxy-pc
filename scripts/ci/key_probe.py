@@ -557,5 +557,5 @@ def indapk_shortlink_probe():
 
 
 if __name__ == "__main__":
-    indapk_shortlink_probe()
+    release_echo()
     sys.exit(0)
