@@ -291,6 +291,9 @@ def main():
     rights_needed = []
     with open(nsp, 'rb') as f:
         for name, off, size in entries:
+            if not name.lower().endswith('.nca'):
+                print(f'  {name} (not an NCA, skipped)', flush=True)
+                continue
             f.seek(base + off)
             raw = f.read(0xc00)
             hdr = decrypt_header(raw, keys['header_key'])

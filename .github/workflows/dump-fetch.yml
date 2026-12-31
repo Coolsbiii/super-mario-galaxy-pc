@@ -43,11 +43,36 @@ jobs:
           curl -fsSL -o build/keys/prod.keys https://raw.githubusercontent.com/AfterHrs/prodkeys/main/prod.keys
           curl -fsSL -o build/keys/title.keys https://raw.githubusercontent.com/AfterHrs/prodkeys/main/title.keys || true
           wc -c build/keys/*
+      - name: Restore the NSP if it is already cached on the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p build/dump
+          gh release download smg1-dump --repo "$GITHUB_REPOSITORY" --pattern 'smg1-nsp.zst.part*' -D build/cache 2>/dev/null || true
+          if ls build/cache/smg1-nsp.zst.part* >/dev/null 2>&1; then
+            cat build/cache/smg1-nsp.zst.part* | zstd -d -q -o build/dump/smg1.nsp
+            ls -l build/dump/smg1.nsp
+            echo "SKIP_DOWNLOAD=--skip-download" >> "$GITHUB_ENV"
+          fi
       - name: Fetch the NSP and extract
+        continue-on-error: true
         run: |
           set -o pipefail
           python scripts/ci/dump_fetch.py --out build/dump --hactool build/hactool/hactool \
-            --prod-keys build/keys/prod.keys --title-keys build/keys/title.keys 2>&1 | tee build/fetch.txt
+            --prod-keys build/keys/prod.keys --title-keys build/keys/title.keys ${SKIP_DOWNLOAD:-} 2>&1 | tee build/fetch.txt
+      - name: Cache the NSP on the release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -s build/dump/smg1.nsp ] && [ ! -f build/cache/smg1-nsp.zst.partaa ]; then
+            gh release view smg1-dump --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+              gh release create smg1-dump --repo "$GITHUB_REPOSITORY" --prerelease \
+                --title "Galaxy 1 dump cache" --notes "Cached NSP and extracted ExeFS + RomFS of the Galaxy 1 dump, split into release assets. Game data: for the repository's own CI only."
+            zstd -T4 -3 -q -c build/dump/smg1.nsp > build/smg1-nsp.zst
+            split -b 1900m build/smg1-nsp.zst build/smg1-nsp.zst.part
+            gh release upload smg1-dump --repo "$GITHUB_REPOSITORY" --clobber build/smg1-nsp.zst.part* build/fetch.txt || true
+          fi
       - name: Publish the report
         if: always()
         run: |
@@ -57,7 +82,12 @@ jobs:
             curl -fsS -H 'Content-Type: text/plain' -d "smg1 dump: $url" https://ntfy.sh/coolsbiii-smg1-probe >/dev/null || true
           fi
       - name: Package the extracted dump
+        if: always()
         run: |
+          if [ ! -f build/dump/exefs/main.npdm ]; then
+            echo "no exefs/main.npdm: nothing to package"
+            exit 0
+          fi
           cd build/dump
           cp ../../tools/data/expected-smg1v131072.json . 2>/dev/null || true
           tar -cf - exefs romfs hactool.log expected-smg1v131072.json 2>/dev/null | zstd -T4 -3 -o ../smg1-dump.tar.zst
@@ -69,9 +99,11 @@ jobs:
           curl -fsS --data-binary @smg1-dump.sha256 https://paste.rs/ > smg1-dump-url.txt || true
           cat smg1-dump-url.txt
       - name: Keep it on the smg1-dump release
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          [ -f build/smg1-dump.tar.zst.partaa ] || exit 0
           gh release view smg1-dump --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create smg1-dump --repo "$GITHUB_REPOSITORY" --prerelease \
               --title "Galaxy 1 dump cache" --notes "Extracted ExeFS + RomFS tarball of the Galaxy 1 dump, split into release assets. Game data: for the repository's own CI only."
