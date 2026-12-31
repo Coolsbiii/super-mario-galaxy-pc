@@ -634,6 +634,35 @@ def prodkeys_io_probe():
     show("prodkeys.io keys zips", out)
 
 
+def megaup_api_probe():
+    """MegaUp's own scripts: is there an API or endpoint that gives the file link without the CF hop?"""
+    page = ("https://megaup.net/a4fa21222329c5284483a14c346a4736/"
+            "Super_Mario_Galaxy_%5B010099C022B96800%5D%5Bv327680%5D%5Btaodung.com%5D.rar")
+    out = []
+    try:
+        st, hd, final, raw = fetch(page)
+        text = raw.decode("utf-8", "replace")
+        out.append(f"page HTTP {st} ({len(text)} B)")
+        srcs = re.findall(r'src="([^"]+\.js[^"]*)"', text)
+        out.append(f"scripts: {len(srcs)}")
+        for s in srcs[:12]:
+            url = s if s.startswith("http") else "https://megaup.net" + ("" if s.startswith("/") else "/") + s
+            try:
+                s2, h2, f2, body = fetch(url, limit=1_500_000)
+                js = body.decode("utf-8", "replace")
+                hits = sorted(set(re.findall(r'["\'](/[a-z0-9_\-/]*(?:api|dl|download|link|file)[a-z0-9_\-/]*)["\']', js, re.I)))
+                out.append(f"{url.rsplit('/', 1)[-1]} ({len(js)} B): " + " ".join(hits[:20]))
+            except Exception as e:  # noqa: BLE001
+                out.append(f"{url}: err {str(e)[:80]}")
+        inline = re.findall(r"<script[^>]*>(.*?)</script>", text, re.S)
+        for i, code in enumerate(inline):
+            if re.search(r"download|megaup|ajax|fetch", code, re.I):
+                out.append(f"inline[{i}]: {code.strip()[:400]!r}")
+    except Exception as e:  # noqa: BLE001
+        out.append(f"error {e}")
+    show("megaup api probe", out[:60])
+
+
 if __name__ == "__main__":
-    prodkeys_io_probe()
+    megaup_api_probe()
     sys.exit(0)
