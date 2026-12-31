@@ -1,0 +1,43 @@
+name: Walk send.now (Cloudflare check)
+
+# Checks whether the headed browser clears send.now's Cloudflare check on the base NSP page.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/sn.yml
+
+permissions:
+  contents: write
+
+jobs:
+  walk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Tools
+        run: |
+          python -m pip install --quiet playwright
+          python -m playwright install --with-deps chromium
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb
+      - name: Walk send.now
+        env:
+          VIKING_HEADED: '1'
+        run: |
+          mkdir -p build/sn
+          xvfb-run -a python scripts/ci/walk.py "https://send.now/jniwb4w0jipm" --seconds 45 2>&1 | tee build/sn/sn.txt || true
+      - name: Publish
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view probe --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create probe --repo "$GITHUB_REPOSITORY" --prerelease \
+              --title "Key probe report" --notes "Public pages only; no keys are stored."
+          gh release upload probe --repo "$GITHUB_REPOSITORY" --clobber build/sn/sn.txt || true
