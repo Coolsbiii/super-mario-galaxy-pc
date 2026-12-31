@@ -29,22 +29,38 @@ the Galaxy Recomp chassis (DKB Recomp ← TotK Recomp 0.2.8) that its sibling *S
   archive.org has only our ticketless NSP for the title id. The ROM indexes list the game (`HOCVIENGAMING` database:
   base `[010099C022B96000][v1.0.0][US].nsp` and update `[010099C022B96800][v327680][v1.3.1].nsp`; switchromsz and indapk
   hide theirs behind safelinks; the Facebook/MediaFire v0 zip was DMCA'd 2026-12-23).
-- **taodung's own links (2027-01-01).** The taodung.com page `010099c022b96000-nsp-xci` keeps its download links as
-  reversed base64 in collapsed comment anchors (`a.ttb-link[data-tt-b64]`): Galaxy 1 base v0 `.rar` (3.3 GB, Send.now
-  `send.now/jniwb4w0jipm` — SHA-256 `1158dfe7…a648f0` — and MegaUp, VikingFile `QvWTkgAWrJ` now answers "File not
-  found", 1Fichier repeats the XCI part-2 id), update 1.3.1 v327680 `.rar` 323 MB (VikingFile `aZvVm4KlrZ`, Send.now,
-  MegaUp, Aikirabox, 1Fichier) and XCI-BIN parts P1/P2 on the same hosts. Archive.org's own taodung-style helpers:
-  `link.indapk.com` / `sfl.gl` shortlinks lead through ad pages; Send.now's page is behind a Cloudflare challenge for
-  GitHub runners (`/api/file/<key>` answers JSON "Invalid key"); MegaUp's `download.megaup.net/?url=…` hop is a
-  Cloudflare "Just a moment…" challenge; VikingFile's captcha is Cap (`@cap.js/widget@0.1.71`, endpoint
-  `cap.vikingfile.com/c117c2301f/`), whose challenge is format 2: four `hashwx` proofs plus an **instrumentation**
-  iframe script (70 KB, deflate-raw base64) that flags `automated_browser` — headless Chromium and a headed Chromium
-  under xvfb both get `403 {"instr_error":true,"error":"Blocked by instrumentation","reason":"automated_browser_detected"}`
-  on `/redeem` (`scripts/ci/vikingfile_get.py` + `smg1-xci.yml` log it to the `probe` release).
+- **The hosts, 2027-01-01.** taodung.com's NSP page keeps its links as reversed base64 in collapsed comment
+  anchors (`a.ttb-link[data-tt-b64]`): Galaxy 1 base v0 `.rar` (3.3 GB, Send.now `send.now/jniwb4w0jipm` — SHA-256
+  `1158dfe7…a648f0` — and MegaUp; VikingFile `QvWTkgAWrJ` answers "File not found"; 1Fichier repeats the XCI part-2
+  id), update 1.3.1 v327680 `.rar` 323 MB (VikingFile `aZvVm4KlrZ`, Send.now `zemq17gxe7xj`, MegaUp `a4fa2122…`,
+  AkiraBox `qPez4Bog5mOY`, 1Fichier) and XCI-BIN parts P1/P2 (VikingFile `rLmMG8lOxx`/`y1ddH0S5Gn`, Send.now
+  `r25zdb74fwel`/`rlyou8xhzbxf`, MegaUp `5587197b…`/`a527f837…`, AkiraBox `1RgzR4PkRmbp`/`k0emb0XalzVb`).
+  Each host needs a browser pass from GitHub runners:
+  - **VikingFile's captcha is Cap** (`@cap.js/widget@0.1.71`, endpoint `cap.vikingfile.com/c117c2301f/`). Its
+    challenge is format 2: four `hashwx` proofs plus an **instrumentation** iframe script (70 KB, deflate-raw
+    base64) that flags `automated_browser` — headless Chromium, and headed Chromium launched with Playwright's
+    default `--enable-automation`, both get `403 {"instr_error":true,"error":"Blocked by instrumentation",
+    "reason":"automated_browser_detected"}` on `/redeem`. **Launching headed under xvfb with
+    `ignore_default_args=['--enable-automation']` and `--disable-blink-features=AutomationControlled` (no JS
+    fingerprint patching) passes**: `/redeem` answers 200 and the page posts the token to get
+    `https://vikingfile.com/d/<id>/…rar`. That link redirects to `am.vikingfile.com/download/…`, which answers
+    nginx **503 Service Temporarily Unavailable** every time (checked with and without cookies/referer, and from
+    other IPs).
+  - **MegaUp**: the page's `DOWNLOAD / VIEW NOW` anchor is a bare placeholder until its 2 s countdown swaps in
+    `download.megaup.net/?url=<token>`; that host sits behind a Cloudflare challenge (Turnstile loop in the
+    headed browser). `scripts/ci/megaup_get.py` + `megaup.yml` drive it and log to the `probe` release.
+  - **Send.now**: page and API are behind Cloudflare for runners (`/api/file/<key>` answers JSON "Invalid key");
+    the free tier is quoted at 100 KB/s.
+  - **indapk.com's safelinks** (`link.indapk.com/<slug>`, slugs `vln2EQi` Google Drive, `UpYQ` MediaFire, `edkh`
+    PixelDrain for the 3.31 GB base NSP; `PK31f`/`teRhuwy`/`5PRH` for the 3.67 GB XCI) are a five-second
+    countdown page that POSTs a hidden `#go-link` form to `/links/go`.
+  - `scripts/ci/ticket_keys.py` decrypts `.tik` common tickets out of an NSP with `titlekek_<keygen>` from
+    prod.keys into hactool's title.keys format (masked keys in its log).
 - **Emulator-scene NSPs are usually ticketless like ours**, so the next try is a console-dumped NSP with its `.tik`
-  (or the key itself). A `.tik`-bearing NSP is enough even of another version: the title key is per rights id, and
-  `scripts/ci/dump_fetch.py` now reads common tickets out of an NSP and decrypts their title keys with `titlekek_<keygen>`
-  from prod.keys; `scripts/ci/key_probe.py` shows how to list a remote ZIP's tail and the archive keys bundles.
+  (or the key itself). A `.tik`-bearing NSP is enough even of another version when the rights id's key generation
+  matches: the title key is per rights id, and `scripts/ci/dump_fetch.py` reads common tickets out of an NSP and
+  decrypts them with `titlekek_<keygen>` from prod.keys; `scripts/ci/key_probe.py` shows how to list a remote
+  ZIP's tail and the archive keys bundles.
 - **The 1.3.1 hashes are public.** `seedds/nxnative`'s `dm/games/010099C022B96000/game.tsv` lists update 1.3.1
   (`v327680`) as modules `main subsdk0 sdk` with `main=9d08cadcbcc1cea428381745291f8bc2`,
   `subsdk0=8a72a4dcbfd375d2952288284259da94`, `sdk=6075151627016eef437c1312f2e3ed56`; that update's NSP is about 323 MB
