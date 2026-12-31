@@ -281,18 +281,28 @@ def datanodes_probe():
     try:
         final, raw = get(url, limit=1_500_000, timeout=40)
         text = raw.decode("utf-8", "replace")
-        scripts = [s for s in re.findall(r"<script[^>]*src=\"([^\"]+)\"", text) if s.startswith("/")]
-        _, js = get(base + scripts[0], limit=3_000_000, timeout=60)
+        out = [f"landed {final}"]
+        form = urllib.parse.urlencode({"op": "download1", "id": "axcutt6zfbu7", "method_free": "Free Download",
+                                       "referer": base + "/"}).encode()
+        req = urllib.request.Request(url, data=form, headers={**UA, "Content-Type": "application/x-www-form-urlencoded"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                body = r.read(1_500_000).decode("utf-8", "replace")
+                out.append(f"post download1 -> {r.geturl()} ({len(body)} B)")
+                for kw in ("rand", "dl_token", "dlToken", "method_free", "freeMethod", "captcha", "download2", "data-dl"):
+                    i = body.find(kw)
+                    if i >= 0:
+                        a = max(0, i - 160)
+                        out.append(f"body[{kw}@{i}] …{body[a:i + 260]}…".replace("\n", " "))
+        except Exception as e:  # noqa: BLE001
+            out.append(f"post download1 error: {e}")
+        _, js = get(f"{base}/theme_2023/dist/assets/DownloadCountdown-ba123c1f.js", limit=1_500_000, timeout=40)
         code = js.decode("utf-8", "replace")
-        out = [f"landed {final}, js {len(code)} B"]
-        for kw in ("Bn.get(", "Bn.post(", "axios", "baseURL", "file_info", "download_info", "/api"):
+        for kw in ("Bn.", "params:", "op:", ".get("):
             for m in list(re.finditer(re.escape(kw), code))[:2]:
-                a = max(0, m.start() - 200)
-                out.append(f"[{kw}] …{code[a:m.start() + 260]}…".replace("\n", " "))
-        lits = re.findall(r'["\'`]([^"\'`\n]{2,90})["\'`]', code)
-        keep = sorted({s for s in lits if re.search(r"(?i)(^/[a-z]|api|download|file|info|rand|captcha|wait|gate|link)", s) and " " not in s})
-        out += [f"lit: {s}" for s in keep[:70]]
-        show("datanodes app", out[:60])
+                a = max(0, m.start() - 160)
+                out.append(f"cd[{kw}] …{code[a:m.start() + 220]}…".replace("\n", " "))
+        show("datanodes countdown", out[:16])
     except Exception as e:  # noqa: BLE001
         show("datanodes probe", [f"error: {e}"])
 
