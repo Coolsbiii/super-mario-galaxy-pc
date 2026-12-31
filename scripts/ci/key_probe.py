@@ -514,8 +514,13 @@ def cap_instr_probe():
             if isinstance(blob, str):
                 try:
                     js = zlib.decompressobj(-15).decompress(base64.b64decode(blob)).decode("utf-8", "replace")
-                    out.append(f"instrumentation script ({len(js)} chars):")
-                    out.append(js[:6000])
+                    out.append(f"instrumentation script ({len(js)} chars)")
+                    for kw in ("automated_browser", "natives_tampered", "webdriver", "a_stealth_descriptors",
+                               "a_probe_incomplete", "a_software_renderer", "a_signals_tamper", "fnToString",
+                               "toStringProxy", "headless"):
+                        for m in list(re.finditer(re.escape(kw), js))[:2]:
+                            a = max(0, m.start() - 300)
+                            out.append(f"[{kw} @{m.start()}] …{js[a:m.start() + 500]}…")
                 except Exception as exc:  # noqa: BLE001
                     out.append(f"blob decode failed: {exc}")
     except Exception as e:  # noqa: BLE001
