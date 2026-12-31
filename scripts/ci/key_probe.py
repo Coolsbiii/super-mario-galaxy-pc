@@ -295,25 +295,21 @@ def datanodes_probe():
 
 def hosts_probe():
     try:
-        req = urllib.request.Request("https://vikingfile.com/f/aZvVm4KlrZ", headers=UA)
-        with urllib.request.urlopen(req, timeout=40) as r:
-            body = r.read(1_500_000).decode("utf-8", "replace")
-        i = body.find("captcha-download")
-        show("vikingfile captcha block", [body[max(0, i - 300):i + 2600].replace("\n", " | ")[:2800]])
-    except Exception as e:  # noqa: BLE001
-        show("vikingfile captcha block", [f"error: {e}"])
-    try:
-        _, raw = get("https://cdn.jsdelivr.net/npm/@cap.js/widget@0.1.71/dist/widget.js", limit=500_000, timeout=30)
+        _, raw = get("https://vik1ngf1le.online/assets/custom-lpEyLXy.js", limit=600_000, timeout=40)
         js = raw.decode("utf-8", "replace")
         out = [f"({len(js)} B)"]
-        for kw in ("challenge", "redeem", "/solutions", "solutions", "sha256", "SHA-256", "difficulty"):
-            i = js.find(kw)
-            if i >= 0:
-                a = max(0, i - 160)
-                out.append(f"[{kw}@{i}] …{js[a:i + 260]}…".replace("\n", " "))
-        show("cap widget", out[:12])
+        for kw in ("cloudflareCallback", "download-link", "fetch(", "XMLHttpRequest", "/api", "captcha"):
+            for m in list(re.finditer(re.escape(kw), js))[:2]:
+                a = max(0, m.start() - 200)
+                out.append(f"[{kw}] …{js[a:m.start() + 320]}…".replace("\n", " "))
+        show("vikingfile custom.js", out[:12])
     except Exception as e:  # noqa: BLE001
-        show("cap widget", [f"error: {e}"])
+        show("vikingfile custom.js", [f"error: {e}"])
+    try:
+        _, raw = get("https://data.jsdelivr.com/v1/package/npm/@cap.js/widget@0.1.71", limit=100_000, timeout=30)
+        show("cap package", [raw.decode("utf-8", "replace")[:1500]])
+    except Exception as e:  # noqa: BLE001
+        show("cap package", [f"error: {e}"])
 
 
 if __name__ == "__main__":
