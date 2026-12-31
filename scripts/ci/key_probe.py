@@ -172,8 +172,23 @@ def zip_listing(ident, name):
         show(f"zip {ident}/{name}", [f"error: {e}"])
 
 
+def shortlinks():
+    """Resolve the indapk SMG page's sfl.gl / link.indapk.com buttons to their landing URLs."""
+    urls = [f"https://sfl.gl/{s}" for s in ("W9ECbt", "JXcQ3", "Ljhy", "xwlehxnl", "gT0M3n24", "l9s4wC")]
+    urls += [f"http://link.indapk.com/{s}" for s in ("vln2EQi", "UpYQ", "R03Ug", "edkh", "15Ox", "W93X9", "PK31f", "teRhuwy", "3ptO", "5PRH")]
+    out = []
+    for u in urls:
+        try:
+            final, body = get(u, limit=80_000, timeout=25)
+            text = body.decode("utf-8", "replace")
+            targets = re.findall(r'https?://[^"\'\s<>\\]+', text)
+            keep = [t for t in targets if re.search(r"(?i)(drive\.google|mediafire|mega\.nz|pixeldrain|1fichier|gofile|dropbox|terabox|workupload|sfl\.gl|link\.indapk|indapk)", t)]
+            out.append(f"{u} -> {final} | {sorted(set(keep))[:4]}")
+        except Exception as e:  # noqa: BLE001
+            out.append(f"{u} -> error {e}")
+    show("indapk shortlinks", out)
+
+
 if __name__ == "__main__":
-    zip_listing("super-mario-galaxy-recomp-nebula", "Windows.zip")
-    zip_listing("super-mario-galaxy-nebula-2.0", "Windows.zip")
-    zip_listing("super-mario-galaxy-2-recomp", "Windows.zip")
+    shortlinks()
     sys.exit(0)
