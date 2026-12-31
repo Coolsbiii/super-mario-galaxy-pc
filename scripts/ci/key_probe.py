@@ -276,23 +276,27 @@ def pfs0_listing(label, zip_url, member_substr, want=65536):
 
 
 def datanodes_probe():
+    base = "https://datanodes.to"
     url = "https://datanodes.to/axcutt6zfbu7/Super-Mario-Galaxy-Switch-XCI-Base-Game.rar"
     try:
         final, raw = get(url, limit=1_500_000, timeout=40)
         text = raw.decode("utf-8", "replace")
-        out = [f"landed {final} ({len(text)} B)"]
-        for kw in ("dlToken", "dl_token", "freeMethod", "free_method", "rand", "captcha", "sizeGated", "data-props", "data-page", "createApp"):
-            i = text.find(kw)
-            if i >= 0:
-                a = max(0, i - 220)
-                out.append(f"[{kw}@{i}] …{text[a:i + 320]}…".replace("\n", " "))
-        show("datanodes config", out[:14])
+        scripts = [s for s in re.findall(r"<script[^>]*src=\"([^\"]+)\"", text) if s.startswith("/")]
+        _, js = get(base + scripts[0], limit=3_000_000, timeout=60)
+        code = js.decode("utf-8", "replace")
+        out = [f"landed {final}, js {len(code)} B"]
+        for kw in ("Bn.get(", "Bn.post(", "axios", "baseURL", "file_info", "download_info", "/api"):
+            for m in list(re.finditer(re.escape(kw), code))[:2]:
+                a = max(0, m.start() - 200)
+                out.append(f"[{kw}] …{code[a:m.start() + 260]}…".replace("\n", " "))
+        lits = re.findall(r'["\'`]([^"\'`\n]{2,90})["\'`]', code)
+        keep = sorted({s for s in lits if re.search(r"(?i)(^/[a-z]|api|download|file|info|rand|captcha|wait|gate|link)", s) and " " not in s})
+        out += [f"lit: {s}" for s in keep[:70]]
+        show("datanodes app", out[:60])
     except Exception as e:  # noqa: BLE001
         show("datanodes probe", [f"error: {e}"])
 
 
 if __name__ == "__main__":
-    for ident in ("Switch-Backups", "romset-backup-switch", "NSP-GAMES-SW", "nspgames",
-                  "friday-the-13th-the-game-v-0-010092-a-00-c-4-b-6000"):
-        archive_metadata(ident)
+    datanodes_probe()
     sys.exit(0)
