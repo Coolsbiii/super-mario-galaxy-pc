@@ -63,12 +63,24 @@ def resolve_browser(file_id, timeout_s=150):
             if not frames_logged and time.time() - start > 4:
                 frames_logged = True
                 log("frames:", [f.url[:100] for f in page.frames])
+                try:
+                    info = page.evaluate(
+                        """() => [...document.querySelectorAll('iframe')].map(i => {
+                            const r = i.getBoundingClientRect();
+                            return { src: (i.src || '').slice(0, 70), x: r.x, y: r.y, w: r.width, h: r.height };
+                        })"""
+                    )
+                    log("iframes:", str(info)[:500])
+                except Exception as e:  # noqa: BLE001
+                    log("iframe info:", str(e)[:120])
             if time.time() - start > 3 and clicks < 6 and time.time() - last > 8:
                 try:
                     box = page.evaluate(
                         """() => {
-                            const f = [...document.querySelectorAll('iframe')]
+                            let f = [...document.querySelectorAll('iframe')]
                                 .find(i => (i.src || '').includes('challenges.cloudflare.com'));
+                            if (!f) f = [...document.querySelectorAll('iframe')]
+                                .find(i => i.getBoundingClientRect().width > 50);
                             if (!f) return null;
                             const r = f.getBoundingClientRect();
                             return { x: r.x, y: r.y, w: r.width, h: r.height };
@@ -79,6 +91,14 @@ def resolve_browser(file_id, timeout_s=150):
                         last = time.time()
                         log(f"clicking the Turnstile widget at {box['x'] + 24:.0f},{box['y'] + box['h'] / 2:.0f} ({clicks})")
                         page.mouse.click(box["x"] + 24, box["y"] + box["h"] / 2)
+                    else:
+                        last = time.time()
+                        for fr in page.frames:
+                            if "challenges.cloudflare.com" in fr.url:
+                                log("frame click fallback")
+                                fr.locator("body").click(position={"x": 30, "y": 30}, force=True)
+                                clicks += 1
+                                break
                 except Exception as e:  # noqa: BLE001
                     log("turnstile click:", str(e)[:140])
                     last = time.time()
