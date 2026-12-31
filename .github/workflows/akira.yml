@@ -44,11 +44,15 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq unar libmbedtls-dev p7zip-full zstd
+          sudo apt-get install -y -qq unar libmbedtls-dev p7zip-full zstd xvfb
+          python -m pip install --quiet playwright
+          python -m playwright install --with-deps chromium
       - name: Fetch through the API
+        env:
+          VIKING_HEADED: '1'
         run: |
           mkdir -p build/akira
-          python scripts/ci/akira_get.py "$FILE_ID" build/akira/pkg.rar 2>&1 | tee build/akira/log.txt || true
+          xvfb-run -a python scripts/ci/akira_browser_get.py "$FILE_ID" build/akira/pkg.rar 2>&1 | tee build/akira/log.txt || true
           ls -l build/akira | tee -a build/akira/log.txt || true
       - name: Unpack
         run: |

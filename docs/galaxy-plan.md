@@ -51,9 +51,17 @@ the Galaxy Recomp chassis (DKB Recomp ← TotK Recomp 0.2.8) that its sibling *S
     headed browser). `scripts/ci/megaup_get.py` + `megaup.yml` drive it and log to the `probe` release.
   - **Send.now**: page and API are behind Cloudflare for runners (`/api/file/<key>` answers JSON "Invalid key");
     the free tier is quoted at 100 KB/s.
-  - **indapk.com's safelinks** (`link.indapk.com/<slug>`, slugs `vln2EQi` Google Drive, `UpYQ` MediaFire, `edkh`
-    PixelDrain for the 3.31 GB base NSP; `PK31f`/`teRhuwy`/`5PRH` for the 3.67 GB XCI) are a five-second
-    countdown page that POSTs a hidden `#go-link` form to `/links/go`.
+  - **indapk.com's safelinks** (`link.indapk.com/<slug>`, walked by `scripts/ci/walk.py` + `walk.yml`: the page counts
+    down five seconds and shows its destination link) point at mirrors that are now gone: the base v0 NSP's MediaFire
+    (`mmzcjsd3m6tjq9s`) was DMCA'd 2026-03-05, its Drive file (`1EJR_15bTpu0SeofCJC509H29zbuEpugg`) deleted and its
+    PixelDrain (`FiyXRP5g`) 404; the 1G+1U XCI's MediaFire (`gufsym4je6x959i`) was DMCA'd 2026-11-29, its Drive
+    (`1-uJDLp-9H9QVqvsQ5kzkHId6QyjjqW68`) deleted and its PixelDrain (`NUMZDffX`) 404; the VikingFile slugs never
+    rendered a link. taodung's own 1Fichier link for the base is removed too (violation notice).
+  - **AkiraBox has no Cloudflare.** Its bundle reads `/api/limits` (`current.downloadWaitingTime`,
+    `current.downloadCaptcha`) then calls `POST /api/files/<id>/download` with `{captcha}` and answers `{url}`;
+    `scripts/ci/akira_get.py` + `akira.yml` do that, fetch the file with parallel ranges, unpack it, build hactool,
+    run `ticket_keys.py`, try the Program NCA's ExeFS and cache the NSP on the `smg1-taodung` release. AkiraBox holds
+    the update 1.3.1 (`qPez4Bog5mOY`) and the XCI-BIN parts (`1RgzR4PkRmbp`, `k0emb0XalzVb`), not the base NSP.
   - `scripts/ci/ticket_keys.py` decrypts `.tik` common tickets out of an NSP with `titlekek_<keygen>` from
     prod.keys into hactool's title.keys format (masked keys in its log).
 - **Emulator-scene NSPs are usually ticketless like ours**, so the next try is a console-dumped NSP with its `.tik`

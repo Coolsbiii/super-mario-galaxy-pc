@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""AkiraBox when its API wants a captcha: open the page in Chromium and capture the JSON reply.
+
+The page calls POST /api/files/<id>/download itself once its countdown and Turnstile are done;
+this script watches that reply for the signed {url}, then downloads the file with parallel
+ranges exactly like akira_get.py.
+
+    python scripts/ci/akira_browser_get.py <file id> <out file>
+
+VIKING_HEADED=1 runs headed (under xvfb-run on CI).
+"""
+
+import argparse
+import os
+import sys
+import time
+from pathlib import Path
+
+import akira_get
+
+
+def log(*a):
+    print(*a, flush=True)
+
+
+def resolve_browser(file_id, timeout_s=150):
+    from playwright.sync_api import sync_playwright
+
+    headed = os.environ.get("VIKING_HEADED", "") == "1"
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=not headed, ignore_default_args=["--enable-automation"],
+                                    args=["--no-sandbox", "--disable-dev-shm-usage",
+                                          "--disable-blink-features=AutomationControlled"])
+        ctx = browser.new_context(viewport={"width": 1280, "height": 900}, locale="en-US")
+        page = ctx.new_page()
+        log(f"launch: headed={headed}")
+        page.on("console", lambda m: log("console:", m.type, m.text[:200]) if m.type in ("error", "warning") else None)
+        found = {}
+
+        def on_resp(r):
+            if f"/api/files/{file_id}/download" in r.url and r.request.method == "POST":
+                try:
+                    data = r.json()
+                except Exception:  # noqa: BLE001
+                    try:
+                        data = {"raw": r.text()[:200]}
+                    except Exception as e2:  # noqa: BLE001
+                        log("download reply unreadable:", str(e2)[:120])
+                        return
+                found["json"] = data
+                log("download reply:", r.status, sorted(data.keys()), str(data.get("url", data))[:120])
+
+        page.on("response", on_resp)
+        page.goto(f"https://akirabox.to/{file_id}/file", wait_until="domcontentloaded", timeout=90000)
+        start = time.time()
+        clicks = 0
+        last = 0.0
+        frames_logged = False
+        while time.time() - start < timeout_s:
+            page.wait_for_timeout(1000)
+            if (found.get("json") or {}).get("url"):
+                break
+            if not frames_logged and time.time() - start > 4:
+                frames_logged = True
+                log("frames:", [f.url[:100] for f in page.frames])
+            if time.time() - start > 3 and clicks < 4:
+                try:
+                    for fr in page.frames:
+                        if "challenges.cloudflare.com" in fr.url and time.time() - last > 8:
+                            el = fr.locator("input[type=checkbox], label").first
+                            if el.count():
+                                el.click(timeout=2500)
+                                clicks += 1
+                                last = time.time()
+                                log(f"clicked the Turnstile box ({clicks})")
+                                break
+                except Exception as e:  # noqa: BLE001
+                    log("turnstile click:", str(e)[:140])
+                    last = time.time()
+            if time.time() - last >= 6:
+                last = time.time()
+                try:
+                    txt = page.evaluate("() => document.querySelector('#download')?.textContent?.trim() || ''")
+                    log(f"[{time.time() - start:5.1f}s] button={txt!r}")
+                except Exception:  # noqa: BLE001
+                    pass
+        cookies = ctx.cookies()
+        try:
+            ua = page.evaluate("() => navigator.userAgent")
+        except Exception:  # noqa: BLE001
+            ua = akira_get.UA
+        browser.close()
+    return (found.get("json") or {}).get("url"), cookies, ua
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("file_id")
+    ap.add_argument("out", type=Path)
+    args = ap.parse_args()
+    link, cookies, ua = resolve_browser(args.file_id)
+    if not link:
+        log("no signed url captured")
+        return 1
+    Path("build").mkdir(exist_ok=True)
+    Path("build/akira-link.txt").write_text(link + "\n", encoding="utf-8")
+    headers = {"User-Agent": ua, "Referer": "https://akirabox.to/"}
+    cookie = "; ".join(f"{c['name']}={c['value']}" for c in cookies)
+    if cookie:
+        headers["Cookie"] = cookie
+    size = akira_get.download(link, args.out, headers)
+    log("saved", args.out, size, "bytes")
+    return 0 if size else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
