@@ -212,8 +212,8 @@ def nca_summary(hdr):
     return hdr[0x205], struct.unpack_from('<Q', hdr, 0x210)[0], max(hdr[0x206], hdr[0x220]) - 1, hdr[0x230:0x240].hex(), parts
 
 
-def common_ticket_keys(nsp_path):
-    """{rights_id: encrypted titlekey} from any .tik entries the NSP holds (common tickets only)."""
+def common_ticket_keys(nsp_path, keys):
+    """{rights_id: decrypted titlekey} from any .tik entries the NSP holds (common tickets only)."""
     with open(nsp_path, 'rb') as f:
         head = f.read(1 << 20)
     entries, base = pfs0_entries(head)
@@ -235,8 +235,14 @@ def common_ticket_keys(nsp_path):
                 print(f'ticket {name}: personalized ticket, skipped')
                 continue
             rights = body_data[0x160:0x170].hex()
-            key = body_data[0x40:0x50].hex()
-            found[rights] = key
+            enc = body_data[0x40:0x50]
+            keygen = int(rights[-2:], 16)
+            titlekek = keys.get(f'titlekek_{keygen:02x}')
+            if titlekek is None:
+                print(f'ticket {name}: no titlekek_{keygen:02x} in prod.keys for rights id {rights}')
+                continue
+            dec = Cipher(algorithms.AES(titlekek), modes.ECB()).decryptor()
+            found[rights] = (dec.update(enc) + dec.finalize()).hex()
             print(f'ticket {name}: common ticket for rights id {rights}', flush=True)
     return found
 
@@ -311,7 +317,7 @@ def main():
     home = out / 'keys'
     (home / '.switch').mkdir(parents=True, exist_ok=True)
     shutil.copy2(args.prod_keys, home / '.switch' / 'prod.keys')
-    tickets = common_ticket_keys(nsp)
+    tickets = common_ticket_keys(nsp, keys)
     if args.title_keys and args.title_keys.is_file():
         for line in args.title_keys.read_text().splitlines():
             body = line.split('#', 1)[0]
