@@ -474,7 +474,7 @@ def release_echo():
         with u.urlopen(req, timeout=40) as r:
             rel = json.loads(r.read())
         for asset in rel.get("assets", []):
-            if asset["name"] not in ("fetch.txt", "report.txt"):
+            if asset["name"] not in ("fetch.txt",):
                 continue
             req = u.Request(asset["url"], headers={**h, "Accept": "application/octet-stream"})
             with u.urlopen(req, timeout=60) as r:
@@ -482,12 +482,14 @@ def release_echo():
             lines = body.splitlines()
             keep = []
             for line in lines:
-                if line.startswith("[WARN]") or line.startswith("  ") and "asm" in line:
+                if line.startswith("[WARN]") or (line.startswith("  ") and "asm" in line):
                     continue
-                if asset["name"] == "fetch.txt" and line.startswith("console: log CAPMSG"):
-                    line = line[:260]
-                keep.append(line)
-            show(f"release asset {asset['name']} ({asset['size']} B, {asset.get('updated_at')}; {len(lines)} lines)", keep[-120:])
+                if line.startswith("console: log CAPMSG"):
+                    line = line[:200]
+                keep.append(line[:220])
+            tail = keep[-30:]
+            show(f"release asset {asset['name']} ({asset['size']} B, {asset.get('updated_at')}; {len(lines)} lines)",
+                 tail[:30])
     except Exception as e:  # noqa: BLE001
         show("release echo", [f"error: {e}"])
 
