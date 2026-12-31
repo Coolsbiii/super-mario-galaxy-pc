@@ -275,8 +275,22 @@ def pfs0_listing(label, zip_url, member_substr, want=65536):
         show(f"pfs0 {label}", [f"error: {e}"])
 
 
+def datanodes_probe():
+    url = "https://datanodes.to/axcutt6zfbu7/Super-Mario-Galaxy-Switch-XCI-Base-Game.rar"
+    try:
+        final, raw = get(url, limit=400_000, timeout=40)
+        text = raw.decode("utf-8", "replace")
+        forms = re.findall(r"<form[^>]*>", text)
+        inputs = re.findall(r'<input[^>]*name="([^"]+)"[^>]*value="([^"]*)"', text)
+        links = sorted(set(re.findall(r'https?://[^"\'\s<>]+', text)))
+        keep = [l for l in links if re.search(r"(?i)(download|\.rar|datanodes)", l)]
+        show("datanodes page", [f"landed {final} ({len(text)} B)", f"forms: {forms[:4]}",
+                                f"inputs: {inputs[:12]}", f"links: {keep[:10]}",
+                                f"head: {text[:300]!r}"])
+    except Exception as e:  # noqa: BLE001
+        show("datanodes page", [f"error: {e}"])
+
+
 if __name__ == "__main__":
-    zip_url = "https://archive.org/download/010099-c-022-b-96000-0100-fd-8022-daa-000/%5B010099C022B96000%5D%20-%20%5B0100FD8022DAA000%5D.zip"
-    pfs0_listing("galaxy2 nsp", zip_url, "0100FD8022DAA000] [v131072")
-    pfs0_listing("galaxy1 nsp", zip_url, "010099C022B96000] [v131072")
+    datanodes_probe()
     sys.exit(0)
