@@ -156,11 +156,18 @@ def zip_listing(ident, name):
             nlen = int.from_bytes(blob[off + 28:off + 30], "little")
             raw = blob[off + 46:off + 46 + nlen]
             names.append(raw.decode("cp437", "replace"))
-        keep = [
-            n for n in names
-            if re.search(r"(?i)(^[^/]+/?$|exefs|/main$|main\.npdm|romfs|\.nsp|\.tik$|\.xci|hagi|gamadata|subsdk|/sdk$|010099)", n)
-        ]
-        show(f"zip {ident}/{name} ({size} B, {len(names)} names in tail)", keep[:160])
+        prefixes = {}
+        for n in names:
+            key = "/".join(n.split("/")[:3])
+            prefixes[key] = prefixes.get(key, 0) + 1
+        top = sorted(prefixes.items(), key=lambda kv: -kv[1])[:18]
+        hits = [n for n in names if re.search(r"(?i)(\.exe$|\.nsp$|\.tik$|\.npdm$|/main$|/sdk$|subsdk|exefs|romfs|hagi|010099|\.dll$)", n)]
+        show(
+            f"zip {ident}/{name} ({size} B, {len(names)} names in tail)",
+            [f"sample: {', '.join(names[:6])}"]
+            + [f"{k}  x{v}" for k, v in top]
+            + sorted(hits)[:60],
+        )
     except Exception as e:  # noqa: BLE001
         show(f"zip {ident}/{name}", [f"error: {e}"])
 
