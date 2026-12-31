@@ -14,6 +14,12 @@ the Galaxy Recomp chassis (DKB Recomp ← TotK Recomp 0.2.8) that its sibling *S
   encrypted: base `010099c022b960000000000000000012`, update `010099c022b968000000000000000012` (key generation 18).
   Control, Manual and Meta are standard crypto (key_area_key_application_11 decrypts them). Until a title key for those
   two rights ids is supplied the Program NCAs cannot be decrypted, so the ExeFS lift waits on it.
+- **What unblocks it.** A `title.keys` entry per rights id, in hactool's format
+  (`010099c022b960000000000000000012 = <32 hex digits of the title key>`, same for `…b968…12`). `scripts/ci/dump_fetch.py`
+  passes `--title-keys <file>` to hactool (it is copied to `build/dump/keys/.switch/title.keys`), and the NSP is already
+  cached on the `smg1-dump` prerelease (`smg1-nsp.zst.partaa` + `.partab`, restore takes a minute), so the fetch run
+  takes about two minutes once the key is known. `expected-smg1v131072.json` and `recomp/patches-smg1v131072.txt` come
+  next, then the sibling's `galaxy-ci.yml` and `scripts/playtest/` shapes.
 - **The package's own record** (the base cnmt): application 010099c022b96000 version 0, Program NCA 4d0ff97b… (3.55 GB,
   sections PFS0 ExeFS + IVFC RomFS + a plain PFS0), Control b9126d07…, LegalInformation 23096f38…. Update cnmt:
   title 010099c022b96800 version 131072, Program NCA 8b7eec6a… (386 MB, PFS0 ExeFS + BKTR RomFS), Control 80ea654e…,
