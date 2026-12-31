@@ -31,13 +31,17 @@ def resolve(url, timeout_s=180.0):
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
-        ctx = browser.new_context(viewport={"width": 1280, "height": 900}, user_agent=UA)
+        ctx = browser.new_context(viewport={"width": 1280, "height": 900}, user_agent=UA, locale="en-US")
         page = ctx.new_page()
+        page.on("console", lambda m: log("console:", m.type, m.text[:160]) if m.type in ("error", "warning") else None)
+        page.on("request", lambda r: log("req:", r.method, r.url[:150]) if ("cap." in r.url or r.method == "POST") else None)
+        page.on("response", lambda r: log("resp:", r.status, r.url[:150]) if ("cap." in r.url or r.request.method == "POST") else None)
         page.goto(url, wait_until="domcontentloaded", timeout=90000)
         log("opened", page.url)
         start = time.time()
         clicked = 0
         link = None
+        described = False
         while time.time() - start < timeout_s:
             page.wait_for_timeout(1500)
             try:
@@ -46,18 +50,45 @@ def resolve(url, timeout_s=180.0):
                 link = None
             if link:
                 break
-            if page.locator("cap-widget").count() and time.time() - start > clicked * 3.0:
+            widgets = page.locator("cap-widget").count()
+            if not described and widgets:
+                described = True
+                info = page.evaluate(
+                    """() => {
+                        const w = document.querySelector('cap-widget');
+                        if (!w) return 'no widget';
+                        const r = w.getBoundingClientRect();
+                        const sr = w.shadowRoot;
+                        return JSON.stringify({
+                            rect: [r.x, r.y, r.width, r.height],
+                            hasShadow: !!sr,
+                            shadow: sr ? sr.innerHTML.slice(0, 600) : '',
+                            light: w.innerHTML.slice(0, 200),
+                        });
+                    }"""
+                )
+                log("widget:", info)
+            if widgets and time.time() - start > clicked * 2.5:
                 clicked += 1
-                for sel in ("cap-widget .captcha", "cap-widget button", "cap-widget input", "cap-widget"):
-                    try:
-                        page.locator(sel).first.click(timeout=1500)
-                        log(f"[{time.time() - start:5.1f}s] clicked {sel}")
-                        break
-                    except Exception:  # noqa: BLE001 - try the next selector
-                        continue
-            if clicked and int(time.time() - start) % 10 == 0:
+                done = page.evaluate(
+                    """() => {
+                        const w = document.querySelector('cap-widget');
+                        if (!w) return 'no widget';
+                        w.scrollIntoView({block: 'center'});
+                        const root = w.shadowRoot || w;
+                        const el = root.querySelector('button, [role=button], .captcha, input[type=checkbox], label, div[tabindex]') || root.querySelector('*');
+                        if (!el) return 'no inner element';
+                        for (const t of ['pointerdown','mousedown','pointerup','mouseup','click']) {
+                            try { el.dispatchEvent(new MouseEvent(t, {bubbles: true, composed: true, cancelable: true, view: window})); } catch (e) {}
+                        }
+                        try { el.click(); } catch (e) {}
+                        return 'dispatched on ' + el.tagName + '.' + (el.className || '');
+                    }"""
+                )
+                log(f"[{time.time() - start:5.1f}s] click {clicked}: {done}")
+            if clicked and int(time.time() - start) % 8 == 0:
                 try:
-                    txt = page.inner_text("body")[:120].replace("\n", " ")
+                    txt = page.inner_text("body")[:160].replace("\n", " ")
                     log(f"[{time.time() - start:5.1f}s] page: {txt}")
                 except Exception:  # noqa: BLE001
                     pass
