@@ -382,6 +382,58 @@ def sendnow_probe():
     show("send.now probe", out)
 
 
+def zip_member_bytes(url, entry, limit=8 << 20):
+    """Fetch one member of a remote zip by Range and inflate it (method 0 stored, 8 deflate)."""
+    import zlib
+    local = range_get(url, entry["offset"], entry["offset"] + 29)
+    nlen, elen = struct.unpack_from("<HH", local, 26)
+    data_at = entry["offset"] + 30 + nlen + elen
+    blob = range_get(url, data_at, data_at + min(entry["csize"], limit) - 1)
+    if entry["method"] == 0:
+        return blob
+    if entry["method"] == 8:
+        return zlib.decompressobj(-15).decompress(blob)
+    return b""
+
+
+def eden_zip_probe():
+    """edenstorage_202612 (uploaded 2026-12-30): its zip's title.keys member."""
+    ident, name = "edenstorage_202612", "miscellaneous.zip"
+    url = f"https://archive.org/download/{ident}/{name}"
+    try:
+        head = urllib.request.urlopen(urllib.request.Request(url, headers=UA, method="HEAD"), timeout=60)
+        size = int(head.headers.get("Content-Length") or 0)
+        entries = central_directory(url, size)
+        listing = [f"{e['usize']:>12}  m{e['method']}  {e['name']}" for e in sorted(entries.values(), key=lambda x: -x["usize"])]
+        show(f"zip {ident}/{name} ({size} B, {len(entries)} members)", listing[:80])
+        want = [e for e in entries.values() if re.search(r"(?i)(title\.keys|prod\.keys|\.keys$)", e["name"])]
+        if not want:
+            show("key files in the zip", ["none by name; see listing above"])
+            return
+        out = []
+        for e in want:
+            if e["usize"] > 4 << 20:
+                out.append(f"{e['name']}: {e['usize']} B, skipped (too big)")
+                continue
+            try:
+                data = zip_member_bytes(url, e).decode("utf-8", "replace")
+            except Exception as exc:  # noqa: BLE001
+                out.append(f"{e['name']}: read error {exc}")
+                continue
+            lines = data.splitlines()
+            hits = []
+            for line in lines:
+                low = line.lower()
+                if "010099c022b96" in low or "010099c022" in low:
+                    k, _, v = line.partition("=")
+                    v = v.strip()
+                    hits.append(f"MATCH {k.strip()} = {v[:6]}…{v[-2:] if len(v) > 8 else ''} ({len(v)} hex chars)")
+            out.append(f"{e['name']}: {len(lines)} lines, {len(hits)} match(es): " + "; ".join(hits[:8]))
+        show("edenstorage title.keys probe", out)
+    except Exception as e:  # noqa: BLE001
+        show("edenstorage zip probe", [f"error: {e}"])
+
+
 if __name__ == "__main__":
-    sendnow_probe()
+    eden_zip_probe()
     sys.exit(0)
