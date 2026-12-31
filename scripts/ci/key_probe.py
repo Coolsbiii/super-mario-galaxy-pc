@@ -596,6 +596,44 @@ def akira_probe():
     show("akirabox probe", out)
 
 
+def prodkeys_io_probe():
+    """prodkeys.io's keys zips: read their title.keys and look for the Galaxy 1 rights ids."""
+    import io
+    import zipfile
+    urls = [
+        "https://prodkeys.io/wp-content/uploads/2026/12/ProdKeys_23.5.0.zip",
+        "https://prodkeys.io/wp-content/uploads/2026/11/prod-keys-23.0.1.zip",
+        "https://prodkeys.io/wp-content/uploads/2026/09/ProdKeys.-v22.5.0.zip",
+        "https://prodkeys.io/wp-content/uploads/2026/04/ProdKeys-v22.1.0.zip",
+        "https://prodkeys.io/wp-content/uploads/2026/02/ProdKeys.io-21.2.0.zip",
+        "https://prodkeys.io/wp-content/uploads/2025/11/Prodkeys.io_v21-0-0.zip",
+        "https://prodkeys.io/wp-content/uploads/2025/11/Prodkeys.io_v20.5.0.zip",
+    ]
+    out = []
+    for url in urls:
+        try:
+            st, hd, final, blob = fetch(url, limit=4_000_000)
+            zf = zipfile.ZipFile(io.BytesIO(blob))
+            names = zf.namelist()
+            hits, info = [], []
+            for name in names:
+                if not name.lower().endswith("title.keys"):
+                    continue
+                text = zf.read(name).decode("utf-8", "replace")
+                lines = [l for l in text.splitlines() if "=" in l]
+                for line in lines:
+                    low = line.lower()
+                    if "010099c022" in low:
+                        k, _, v = line.partition("=")
+                        hits.append(f"MATCH {k.strip()} = {v.strip()[:6]}… ({len(v.strip())} hex)")
+                info.append(f"{name}: {len(lines)} entries")
+            out.append(f"{url.rsplit('/', 1)[-1]}: HTTP {st} zip {names[:6]} " + "; ".join(info) +
+                       ((" || " + " | ".join(hits)) if hits else " (no 010099c022)"))
+        except Exception as e:  # noqa: BLE001
+            out.append(f"{url.rsplit('/', 1)[-1]}: {str(e)[:120]}")
+    show("prodkeys.io keys zips", out)
+
+
 if __name__ == "__main__":
-    akira_probe()
+    prodkeys_io_probe()
     sys.exit(0)
