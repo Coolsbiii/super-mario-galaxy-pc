@@ -55,6 +55,7 @@ def resolve_browser(file_id, timeout_s=150):
         start = time.time()
         clicks = 0
         last = 0.0
+        last_click = 0.0
         frames_logged = False
         while time.time() - start < timeout_s:
             page.wait_for_timeout(1000)
@@ -73,35 +74,43 @@ def resolve_browser(file_id, timeout_s=150):
                     log("iframes:", str(info)[:500])
                 except Exception as e:  # noqa: BLE001
                     log("iframe info:", str(e)[:120])
-            if time.time() - start > 3 and clicks < 6 and time.time() - last > 8:
+            if time.time() - start > 3 and clicks < 8 and time.time() - last_click > 6:
+                last_click = time.time()
                 try:
-                    box = page.evaluate(
-                        """() => {
-                            let f = [...document.querySelectorAll('iframe')]
-                                .find(i => (i.src || '').includes('challenges.cloudflare.com'));
-                            if (!f) f = [...document.querySelectorAll('iframe')]
-                                .find(i => i.getBoundingClientRect().width > 50);
-                            if (!f) return null;
-                            const r = f.getBoundingClientRect();
-                            return { x: r.x, y: r.y, w: r.width, h: r.height };
-                        }"""
-                    )
+                    box = None
+                    try:
+                        loc = page.locator('iframe[src*="challenges.cloudflare.com"]')
+                        if loc.count():
+                            bb = loc.first.bounding_box()
+                            if bb:
+                                box = {"x": bb["x"], "y": bb["y"], "w": bb["width"], "h": bb["height"]}
+                    except Exception:  # noqa: BLE001
+                        box = None
+                    if not box:
+                        box = page.evaluate(
+                            """() => {
+                                let f = [...document.querySelectorAll('iframe')]
+                                    .find(i => (i.src || '').includes('challenges.cloudflare.com'));
+                                if (!f) f = [...document.querySelectorAll('iframe')]
+                                    .find(i => i.getBoundingClientRect().width > 50);
+                                if (!f) return null;
+                                const r = f.getBoundingClientRect();
+                                return { x: r.x, y: r.y, w: r.width, h: r.height };
+                            }"""
+                        )
                     if box and box["w"] > 0:
                         clicks += 1
-                        last = time.time()
                         log(f"clicking the Turnstile widget at {box['x'] + 24:.0f},{box['y'] + box['h'] / 2:.0f} ({clicks})")
                         page.mouse.click(box["x"] + 24, box["y"] + box["h"] / 2)
                     else:
-                        last = time.time()
                         for fr in page.frames:
                             if "challenges.cloudflare.com" in fr.url:
-                                log("frame click fallback")
-                                fr.locator("body").click(position={"x": 30, "y": 30}, force=True)
                                 clicks += 1
+                                log(f"frame click fallback ({clicks})")
+                                fr.locator("body").click(position={"x": 30, "y": 32}, force=True)
                                 break
                 except Exception as e:  # noqa: BLE001
                     log("turnstile click:", str(e)[:140])
-                    last = time.time()
             if time.time() - last >= 6:
                 last = time.time()
                 try:
