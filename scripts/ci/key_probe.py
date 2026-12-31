@@ -297,19 +297,21 @@ def hosts_probe():
     try:
         _, raw = get("https://vik1ngf1le.online/assets/custom-lpEyLXy.js", limit=600_000, timeout=40)
         js = raw.decode("utf-8", "replace")
-        out = [f"({len(js)} B)"]
-        for kw in ("cloudflareCallback", "download-link", "fetch(", "XMLHttpRequest", "/api", "captcha"):
-            for m in list(re.finditer(re.escape(kw), js))[:2]:
-                a = max(0, m.start() - 200)
-                out.append(f"[{kw}] …{js[a:m.start() + 320]}…".replace("\n", " "))
-        show("vikingfile custom.js", out[:12])
+        i = js.find("xhr.send(")
+        show("vikingfile callback", [js[max(0, i - 500):i + 1200].replace("\n", " ")])
     except Exception as e:  # noqa: BLE001
-        show("vikingfile custom.js", [f"error: {e}"])
+        show("vikingfile callback", [f"error: {e}"])
     try:
-        _, raw = get("https://data.jsdelivr.com/v1/package/npm/@cap.js/widget@0.1.71", limit=100_000, timeout=30)
-        show("cap package", [raw.decode("utf-8", "replace")[:1500]])
+        _, raw = get("https://cdn.jsdelivr.net/npm/@cap.js/widget@0.1.71/cap.min.js", limit=600_000, timeout=40)
+        js = raw.decode("utf-8", "replace")
+        out = [f"({len(js)} B)"]
+        for kw in ("challenge", "redeem", "solutions"):
+            for m in list(re.finditer(re.escape(kw), js))[:2]:
+                a = max(0, m.start() - 160)
+                out.append(f"[{kw}] …{js[a:m.start() + 300]}…".replace("\n", " "))
+        show("cap.min.js", out[:10])
     except Exception as e:  # noqa: BLE001
-        show("cap package", [f"error: {e}"])
+        show("cap.min.js", [f"error: {e}"])
 
 
 if __name__ == "__main__":
