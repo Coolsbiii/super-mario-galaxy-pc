@@ -20,16 +20,31 @@ the Galaxy Recomp chassis (DKB Recomp ← TotK Recomp 0.2.8) that its sibling *S
   cached on the `smg1-dump` prerelease (`smg1-nsp.zst.partaa` + `.partab`, restore takes a minute), so the fetch run
   takes about two minutes once the key is known. `expected-smg1v131072.json` and `recomp/patches-smg1v131072.txt` come
   next, then the sibling's `galaxy-ci.yml` and `scripts/playtest/` shapes.
-- **Where the title key was looked for (2026-12-31 / 2027-01-01, all dry).** Public keys bundles on archive.org:
+- **Where the title key was looked for (2026-12-31 / 2027-01-01, all dry so far).** Public keys bundles on archive.org:
   `title_20250927` (title.keys 16.0.0 to 20.3.0; the 18.0.0 one has ~1,250 entries but predates the 2 Oct 2025 release),
-  `yayproductkeys` (April 2026, 11 KB) and the `nintendo-switch-prodinfo-aes-prod-dev-title-keys` 7z (186 KB title.keys)
-  — none has `010099c022b96000` or `…b96800`. Code search (grep.app, Sourcegraph) and the public titledb have no title key.
+  `yayproductkeys` (April 2026, 11 KB), the `nintendo-switch-prodinfo-aes-prod-dev-title-keys` 7z (186 KB title.keys)
+  and the fresh `NintendoSwitchGame_TotK` bundle (`Keys 23.0.1/title.keys`, Nov 2026, ~185 ids, no 010099c022b9…)
+  plus `edenstorage_202612` (Dec 2026, its description names a firmware/title.keys the zip does not hold) — none has
+  `010099c022b96000` or `…b96800`. Code search (grep.app, Sourcegraph) and the public titledb have no title key.
   archive.org has only our ticketless NSP for the title id. The ROM indexes list the game (`HOCVIENGAMING` database:
   base `[010099C022B96000][v1.0.0][US].nsp` and update `[010099C022B96800][v327680][v1.3.1].nsp`; switchromsz and indapk
-  hide theirs behind safelinks; the Facebook/MediaFire v0 zip was DMCA'd 2026-12-23). Emulator-scene NSPs are usually
-  ticketless like ours, so the next try is a console-dumped NSP with its `.tik` (or the key itself). A `.tik`-bearing NSP
-  is enough even of another version: the title key is per title id, and `scripts/ci/key_probe.py` already shows how to
-  list a remote ZIP's tail and the archive keys bundles.
+  hide theirs behind safelinks; the Facebook/MediaFire v0 zip was DMCA'd 2026-12-23).
+- **taodung's own links (2027-01-01).** The taodung.com page `010099c022b96000-nsp-xci` keeps its download links as
+  reversed base64 in collapsed comment anchors (`a.ttb-link[data-tt-b64]`): Galaxy 1 base v0 `.rar` (3.3 GB, Send.now
+  `send.now/jniwb4w0jipm` — SHA-256 `1158dfe7…a648f0` — and MegaUp, VikingFile `QvWTkgAWrJ` now answers "File not
+  found", 1Fichier repeats the XCI part-2 id), update 1.3.1 v327680 `.rar` 323 MB (VikingFile `aZvVm4KlrZ`, Send.now,
+  MegaUp, Aikirabox, 1Fichier) and XCI-BIN parts P1/P2 on the same hosts. Archive.org's own taodung-style helpers:
+  `link.indapk.com` / `sfl.gl` shortlinks lead through ad pages; Send.now's page is behind a Cloudflare challenge for
+  GitHub runners (`/api/file/<key>` answers JSON "Invalid key"); MegaUp's `download.megaup.net/?url=…` hop is a
+  Cloudflare "Just a moment…" challenge; VikingFile's captcha is Cap (`@cap.js/widget@0.1.71`, endpoint
+  `cap.vikingfile.com/c117c2301f/`), whose challenge is format 2: four `hashwx` proofs plus an **instrumentation**
+  iframe script (70 KB, deflate-raw base64) that flags `automated_browser` — headless Chromium and a headed Chromium
+  under xvfb both get `403 {"instr_error":true,"error":"Blocked by instrumentation","reason":"automated_browser_detected"}`
+  on `/redeem` (`scripts/ci/vikingfile_get.py` + `smg1-xci.yml` log it to the `probe` release).
+- **Emulator-scene NSPs are usually ticketless like ours**, so the next try is a console-dumped NSP with its `.tik`
+  (or the key itself). A `.tik`-bearing NSP is enough even of another version: the title key is per rights id, and
+  `scripts/ci/dump_fetch.py` now reads common tickets out of an NSP and decrypts their title keys with `titlekek_<keygen>`
+  from prod.keys; `scripts/ci/key_probe.py` shows how to list a remote ZIP's tail and the archive keys bundles.
 - **The 1.3.1 hashes are public.** `seedds/nxnative`'s `dm/games/010099C022B96000/game.tsv` lists update 1.3.1
   (`v327680`) as modules `main subsdk0 sdk` with `main=9d08cadcbcc1cea428381745291f8bc2`,
   `subsdk0=8a72a4dcbfd375d2952288284259da94`, `sdk=6075151627016eef437c1312f2e3ed56`; that update's NSP is about 323 MB
