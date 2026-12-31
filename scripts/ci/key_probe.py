@@ -189,6 +189,39 @@ def shortlinks():
     show("indapk shortlinks", out)
 
 
+def pfs0_listing(label, url, want=65536):
+    """Read the start of an NSP (PFS0) and print every entry name, marking ticket/cert ones."""
+    try:
+        req = urllib.request.Request(url, headers=UA)
+        with urllib.request.urlopen(req, timeout=90) as r:
+            head = r.read(want)
+        if head[:4] != b"PFS0":
+            show(f"pfs0 {label}", [f"not PFS0: {head[:16]!r}"])
+            return
+        count = int.from_bytes(head[4:8], "little")
+        strtab = int.from_bytes(head[8:12], "little")
+        entries = []
+        for i in range(min(count, 2000)):
+            off = 16 + i * 24
+            if off + 24 > len(head):
+                break
+            size = int.from_bytes(head[off + 8:off + 16], "little")
+            name_off = int.from_bytes(head[off + 16:off + 20], "little")
+            name_start = 16 + count * 24 + name_off
+            name_end = head.find(b"\0", name_start)
+            name = head[name_start:name_end].decode("utf-8", "replace") if name_end > 0 else "?"
+            entries.append((name, int.from_bytes(head[off:off + 8], "little"), size))
+        lines = [f"{c} entries, {len(entries)} listed"]
+        for name, _o, size in entries:
+            mark = " <== TICKET" if name.lower().endswith((".tik", ".cert")) else ""
+            lines.append(f"  {name}  {size}{mark}")
+        show(f"pfs0 {label}", lines[:220])
+    except Exception as e:  # noqa: BLE001
+        show(f"pfs0 {label}", [f"error: {e}"])
+
+
 if __name__ == "__main__":
-    shortlinks()
+    base = "https://archive.org/download/010099-c-022-b-96000-0100-fd-8022-daa-000/%5B010099C022B96000%5D%20-%20%5B0100FD8022DAA000%5D.zip/"
+    pfs0_listing("galaxy2 nsp", base + "%5B0100FD8022DAA000%5D%20%5Bv131072%5D%20%281G%2B1U%29.nsp")
+    pfs0_listing("galaxy1 nsp", base + "%5B010099C022B96000%5D%20%5Bv131072%5D%20%281G%2B1U%29.nsp")
     sys.exit(0)
