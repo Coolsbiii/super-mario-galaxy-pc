@@ -146,8 +146,13 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("file_id")
     ap.add_argument("out", type=Path)
+    ap.add_argument("--url", help="use this signed download URL instead of asking the API")
     args = ap.parse_args()
-    link, cookie = resolve(args.file_id)
+    if args.url:
+        link, cookie = args.url, ""
+        log("using the given download url")
+    else:
+        link, cookie = resolve(args.file_id)
     if not link:
         return 1
     parts = urllib.parse.urlsplit(link)
