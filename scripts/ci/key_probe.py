@@ -280,16 +280,14 @@ def datanodes_probe():
     try:
         final, raw = get(url, limit=600_000, timeout=40)
         text = raw.decode("utf-8", "replace")
-        scripts = re.findall(r"<script[^>]*src=\"([^\"]+)\"", text)
-        show("datanodes page", [f"landed {final} ({len(text)} B)", f"scripts: {scripts}"])
-        for src in scripts[:3]:
-            if not src.startswith("/"):
-                continue
+        scripts = [s for s in re.findall(r"<script[^>]*src=\"([^\"]+)\"", text) if s.startswith("/")]
+        show("datanodes page", [f"landed {final} ({len(text)} B)", f"scripts: {scripts[:3]}"])
+        for src in scripts[:2]:
             _, js = get("https://datanodes.to" + src, limit=3_000_000, timeout=60)
             code = js.decode("utf-8", "replace")
-            lits = sorted(set(re.findall(r'["\'`]([^"\'`\n]{0,80}(?:api|download|ticket|token|hash)[^"\'`\n]{0,80})["\'`]', code)))
-            lits = [s for s in lits if len(s) > 3]
-            show(f"js {src} ({len(code)} B)", lits[:80] + [f"…{code[i:i+160]}…".replace('\n', ' ') for i in [m.start() for m in list(re.finditer('download', code))[:6]]])
+            lits = re.findall(r'["\'`]([^"\'`\n]{2,120})["\'`]', code)
+            keep = sorted({s for s in lits if re.search(r"(?i)(^/|api|download|free|link|wait|turnstile|token)", s)})
+            show(f"js {src} ({len(code)} B, {len(lits)} literals)", keep[:120])
     except Exception as e:  # noqa: BLE001
         show("datanodes probe", [f"error: {e}"])
 
