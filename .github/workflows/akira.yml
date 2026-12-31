@@ -1,0 +1,114 @@
+name: AkiraBox fetch (API download -> unpack -> ticket check)
+
+# One-off lane: ask AkiraBox's JSON API for a file's signed URL, fetch it with parallel ranges,
+# unpack it, then list its PFS0 entries and test whether its Program NCA decrypts with the
+# title key its own .tik ticket carries. The summary goes on the probe release; the archive is
+# cached on the smg1-taodung release (or stays on the runner).
+
+on:
+  workflow_dispatch:
+    inputs:
+      file_id:
+        description: 'AkiraBox file id'
+        required: false
+        default: 'qPez4Bog5mOY'
+  push:
+    paths:
+      - scripts/ci/akira_get.py
+      - .github/workflows/akira.yml
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      FILE_ID: ${{ inputs.file_id || 'qPez4Bog5mOY' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+      - name: Tools
+        run: sudo apt-get install -y -qq unar libmbedtls-dev p7zip-full zstd
+      - name: Fetch through the API
+        run: |
+          mkdir -p build/akira
+          python scripts/ci/akira_get.py "$FILE_ID" build/akira/pkg.rar 2>&1 | tee build/akira/log.txt || true
+          ls -l build/akira | tee -a build/akira/log.txt || true
+      - name: Unpack
+        run: |
+          mkdir -p build/akira/out
+          for f in build/akira/*.rar; do [ -f "$f" ] && unar -f -q -o build/akira/out "$f" || true; done
+          find build/akira/out -type f -printf '%s %p\n' | head -20 | tee -a build/akira/log.txt || true
+      - name: Build hactool and fetch prod.keys
+        run: |
+          if [ ! -x build/hactool/hactool ]; then
+            git clone --depth 1 https://github.com/SciresM/hactool build/hactool
+            cp build/hactool/config.mk.template build/hactool/config.mk
+            make -C build/hactool -j4
+          fi
+          curl -fsSL -o build/prod.keys https://raw.githubusercontent.com/AfterHrs/prodkeys/main/prod.keys
+          grep -c . build/prod.keys
+      - name: Inspect the package
+        run: |
+          NSP=$(find build/akira/out -type f -iname '*.nsp' | head -1)
+          echo "nsp: $NSP" | tee -a build/akira/log.txt
+          if [ -n "$NSP" ]; then
+            sha256sum "$NSP" | tee -a build/akira/log.txt || true
+            mkdir -p build/pkg build/exefs build/hactool-home/.switch
+            build/hactool/hactool -t pfs0 --keyset=build/prod.keys --outdir=build/pkg "$NSP" > build/hactool-pfs0.log 2>&1 || true
+            ls -l build/pkg | tee -a build/akira/log.txt || true
+            python scripts/ci/ticket_keys.py --prod-keys build/prod.keys --out build/title.keys build/pkg 2>&1 | tee -a build/akira/log.txt || true
+            cp build/prod.keys build/hactool-home/.switch/prod.keys
+            if [ -f build/title.keys ]; then cp build/title.keys build/hactool-home/.switch/title.keys; fi
+            NCA=$(find build/pkg -type f -iname '*.nca' -printf '%s %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
+            echo "nca: $NCA" >> build/akira/log.txt
+            if [ -n "$NCA" ]; then
+              HOME=$PWD/build/hactool-home build/hactool/hactool -t nca -k build/prod.keys \
+                --exefsdir=build/exefs "$NCA" > build/hactool-nca.log 2>&1 || true
+              grep -v 'Failed to match key' build/hactool-nca.log | head -40 >> build/akira/log.txt || true
+              ls -l build/exefs | tee -a build/akira/log.txt || true
+            fi
+          fi
+          grep -v 'Failed to match key' build/akira/log.txt | tail -150 > build/akira/akira.txt || true
+      - name: Keep the NSP on the smg1-taodung release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NSP=$(find build/akira/out -type f -iname '*.nsp' | head -1)
+          [ -n "$NSP" ] && [ -s "$NSP" ] || exit 0
+          name=$(basename "$NSP" | tr ' []' '___')
+          gh release view smg1-taodung --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create smg1-taodung --repo "$GITHUB_REPOSITORY" --prerelease \
+              --title "Galaxy 1 taodung package cache" --notes "Cached NSPs of the taodung release. Game data: for the repository's own CI only."
+          if ! gh release view smg1-taodung --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep -q "^${name}.zst.partaa"; then
+            zstd -T4 -3 -q -c "$NSP" > build/pkg.nsp.zst
+            split -b 1900m build/pkg.nsp.zst "build/${name}.zst.part"
+            ls -l build/${name}.zst.part* | tee -a build/akira/log.txt
+            gh release upload smg1-taodung --repo "$GITHUB_REPOSITORY" --clobber build/${name}.zst.part* || true
+          fi
+          grep -v 'Failed to match key' build/akira/log.txt | tail -150 > build/akira/akira.txt || true
+      - name: Publish the summary
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep -v 'Failed to match key' build/akira/log.txt | tail -150 > build/akira/akira.txt || true
+          gh release view probe --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create probe --repo "$GITHUB_REPOSITORY" --prerelease \
+              --title "Key probe report" --notes "Public pages only; no keys are stored."
+          gh release upload probe --repo "$GITHUB_REPOSITORY" --clobber build/akira/akira.txt || true
