@@ -112,9 +112,11 @@ void rt_sha256(const void *p, size_t n, uint8_t out[32]);   // BCrypt; fatal if 
 #define RT_KERNEL_BASE 0x7100000000ull
 #define RT_KERNEL_SIZE 0x10000000ull
 #define RT_HOSTFN_BASE 0x7110000000ull
-// The game's application/program id (main.npdm ACI0): Super Mario Galaxy 2. GetInfo 18 returns it and save data is
-// kept for it alone.
-#define RT_APPLICATION_ID 0x0100fd8022daa000ull
+// The game's application/program id (main.npdm ACI0), written by the build from the target's expected json
+// (tools/data/expected-<target>.json title_id): Super Mario Galaxy 2 is 0100fd8022daa000, Super Mario Galaxy
+// 010099c022b96000. GetInfo 18 returns it and save data is kept for it alone.
+extern const uint64_t rt_application_id;
+#define RT_APPLICATION_ID rt_application_id
 #define RT_HOSTFN_SIZE 0x100000ull
 
 // ---- AAPCS64 argument access for host functions (section 2.2)

@@ -350,9 +350,11 @@ def module_glue(layout, linked, hashes, paths, version, expected=None, mod_patch
     out += ['    {0, 0, 0, 0}   // keeps the array non-empty', '};', f'const int rt_mod_patch_count = {len(mod_patches)};', '']
     for name in ('exefs', 'romfs', 'profile'):
         out.append(f'const char rt_default_{name}[] = {c_string(paths[name].as_posix())};')
+    title_id = int((expected or {}).get('title_id', '0'), 16)
     out += [f'const char rt_game_target[] = {c_string(version)};',
             f'const char rt_game_display[] = {c_string(display_version(version, expected))};',
-            f'const char rt_port_version[] = {c_string(port_version())};', '']
+            f'const char rt_port_version[] = {c_string(port_version())};',
+            f'const uint64_t rt_application_id = 0x{title_id:016x}ull;', '']
     return '\n'.join(out)
 
 
