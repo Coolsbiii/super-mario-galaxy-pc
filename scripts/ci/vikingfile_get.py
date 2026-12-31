@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download a VikingFile link through its Cap proof-of-work check with headless Chromium.
+"""Download a VikingFile link through its Cap proof-of-work check with Chromium.
 
 VikingFile hides the download link behind a Cap widget (a small JS proof-of-work captcha
 provided by the page itself); the page's own script posts the solved token to the page URL
@@ -8,6 +8,9 @@ it if it waits for a press), reads the link the page puts in #download-link, and
 file -- in parallel range chunks when the server takes Range.
 
     python scripts/ci/vikingfile_get.py <page url> <out file>
+
+VIKING_HEADED=1 runs a headed Chromium (under xvfb-run on CI): Cap's instrumentation frame
+checks the browser for automation, and headless Chromium is what it is looking for.
 """
 
 import argparse
@@ -16,6 +19,7 @@ import queue
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -26,22 +30,44 @@ def log(*a):
     print(*a, flush=True)
 
 
+def safe_url(url):
+    """The link without its query string (the token stays out of the report)."""
+    parts = urllib.parse.urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}{parts.path}"
+
+
 def resolve(url, timeout_s=240.0):
     from playwright.sync_api import sync_playwright
 
+    headed = os.environ.get("VIKING_HEADED", "") == "1"
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        args = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-blink-features=AutomationControlled"]
+        browser = p.chromium.launch(headless=not headed, args=args)
         ctx = browser.new_context(viewport={"width": 1280, "height": 900}, user_agent=UA, locale="en-US")
+        ctx.add_init_script("Object.defineProperty(Navigator.prototype, 'webdriver', {get: () => undefined});")
         page = ctx.new_page()
+        log(f"launch: headed={headed}")
         page.on("console", lambda m: log("console:", m.type, m.text[:160]) if m.type in ("error", "warning") else None)
         page.on("request", lambda r: log("req:", r.method, r.url[:150]) if ("cap." in r.url or r.method == "POST") else None)
-        page.on("response", lambda r: log("resp:", r.status, r.url[:150]) if ("cap." in r.url or r.request.method == "POST") else None)
+
+        def on_response(r):
+            if "cap." not in r.url and r.request.method != "POST":
+                return
+            body = ""
+            try:
+                body = r.text()[:500].replace("\n", " ")
+            except Exception:  # noqa: BLE001 - a redirect or aborted body has no text
+                body = "(no body)"
+            log("resp:", r.status, r.url[:150], "|", body)
+
+        page.on("response", on_response)
         page.goto(url, wait_until="domcontentloaded", timeout=90000)
         log("opened", page.url)
         start = time.time()
         link = None
-        clicked_at = None
         clicks = 0
+        last_click = -1e9
+        last_state = 0.0
         while time.time() - start < timeout_s:
             page.wait_for_timeout(1000)
             try:
@@ -51,32 +77,40 @@ def resolve(url, timeout_s=240.0):
             if link:
                 break
             if page.locator("cap-widget").count():
-                if clicked_at is None or (clicks < 2 and time.time() - clicked_at > 45):
-                    box = page.locator("cap-widget").bounding_box()
-                    if box:
-                        clicks += 1
-                        clicked_at = time.time()
-                        log(f"[{time.time() - start:5.1f}s] mouse click {clicks} at widget centre {box['x'] + box['width'] / 2:.0f},{box['y'] + box['height'] / 2:.0f}")
-                        page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-                if clicked_at and int(time.time() - start) % 10 == 0:
-                    try:
-                        state = page.evaluate(
-                            """() => {
-                                const w = document.querySelector('cap-widget');
-                                const tok = w ? (w.querySelector('input[name="cap-token"]') || {}).value : '';
-                                const d = document.querySelector('#download-link');
-                                return `token=${(tok || '').slice(0, 24)} linkText=${d ? d.textContent.trim().slice(0, 40) : ''}`;
-                            }"""
-                        )
-                        log(f"[{time.time() - start:5.1f}s] {state}")
-                    except Exception:  # noqa: BLE001
-                        pass
+                try:
+                    state = page.evaluate(
+                        """() => {
+                            const w = document.querySelector('cap-widget');
+                            const tok = w ? (w.querySelector('input[name="cap-token"]') || {}).value : '';
+                            const trig = w && w.shadowRoot ? w.shadowRoot.querySelector('.captcha-trigger') : null;
+                            const d = document.querySelector('#download-link');
+                            return { tok: (tok || '').slice(0, 24), btn: trig ? trig.textContent.trim().slice(0, 50) : '',
+                                     linkText: d ? d.textContent.trim().slice(0, 40) : '' };
+                        }"""
+                    )
+                except Exception:  # noqa: BLE001
+                    state = None
+                if state:
+                    label = state["btn"] or ""
+                    retry = any(w in label.lower() for w in ("retry", "erneut", "error", "fehler", "schief"))
+                    ready = any(w in label.lower() for w in ("human", "mensch", "verify", "bestätigen"))
+                    if (ready or retry) and clicks < 4 and time.time() - last_click > 3:
+                        box = page.locator("cap-widget").bounding_box()
+                        if box:
+                            clicks += 1
+                            last_click = time.time()
+                            log(f"[{time.time() - start:5.1f}s] mouse click {clicks} ({label}) at widget centre "
+                                f"{box['x'] + box['width'] / 2:.0f},{box['y'] + box['height'] / 2:.0f}")
+                            page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+                    if time.time() - last_state >= 5:
+                        last_state = time.time()
+                        log(f"[{time.time() - start:5.1f}s] token={state['tok']} btn={label!r} link={state['linkText']!r}")
         cookies = ctx.cookies()
         browser.close()
     if not link:
         log("no download link appeared")
         return None, cookies
-    log("link:", link)
+    log("link:", safe_url(link))
     return link, cookies
 
 
