@@ -19,6 +19,7 @@ import queue
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -126,33 +127,50 @@ def resolve(url, timeout_s=240.0):
     return link, cookies
 
 
-def get_range(url, start, end, timeout=60):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Range": f"bytes={start}-{end}"})
+def get_range(url, start, end, headers, timeout=60):
+    req = urllib.request.Request(url, headers={**headers, "Range": f"bytes={start}-{end}"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         if r.status != 206:
             raise RuntimeError(f"range not honoured (HTTP {r.status})")
         return r.read(end - start + 1)
 
 
-def download(url, out: Path, connections=8, chunk=16 << 20):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Range": "bytes=0-0"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        status = r.status
-        cr = r.headers.get("Content-Range", "")
-        size = int(cr.rsplit("/", 1)[-1]) if "/" in cr else int(r.headers.get("Content-Length") or 0)
-        log(f"probe: HTTP {status}, Content-Range {cr!r}, size {size}")
-        if status != 206 or not size:
-            # plain stream
-            req = urllib.request.Request(url, headers={"User-Agent": UA})
-            with urllib.request.urlopen(req, timeout=120) as r2, out.open("wb") as fh:
-                got = 0
-                t0 = time.time()
-                while b := r2.read(1 << 20):
-                    fh.write(b)
-                    got += len(b)
-                    if got % (128 << 20) < (1 << 20):
-                        log(f"  {got / 1e6:.0f} MB at {got / 1e6 / max(1e-9, time.time() - t0):.1f} MB/s")
-            return out.stat().st_size
+def download(url, out: Path, cookies=None, connections=8, chunk=16 << 20):
+    headers = {"User-Agent": UA, "Referer": "https://vik1ngf1le.online/"}
+    if cookies:
+        headers["Cookie"] = "; ".join(f"{c['name']}={c['value']}" for c in cookies)
+    probe = None
+    for attempt in range(1, 5):
+        try:
+            req = urllib.request.Request(url, headers={**headers, "Range": "bytes=0-0"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                cr = r.headers.get("Content-Range", "")
+                size = int(cr.rsplit("/", 1)[-1]) if "/" in cr else int(r.headers.get("Content-Length") or 0)
+                probe = (r.status, cr, size)
+                log(f"probe: HTTP {r.status}, Content-Range {cr!r}, size {size}")
+            break
+        except urllib.error.HTTPError as e:
+            body = e.read()[:300]
+            log(f"probe {attempt}: HTTP {e.code} {dict((k, v) for k, v in e.headers.items() if k.lower() in ('server', 'content-type', 'cf-mitigated', 'retry-after', 'content-length'))} {body!r}")
+            time.sleep(5 * attempt)
+        except Exception as e:  # noqa: BLE001
+            log(f"probe {attempt}: {e}")
+            time.sleep(5 * attempt)
+    if not probe:
+        return 0
+    status, cr, size = probe
+    if status != 206 or not size:
+        # plain stream
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=120) as r2, out.open("wb") as fh:
+            got = 0
+            t0 = time.time()
+            while b := r2.read(1 << 20):
+                fh.write(b)
+                got += len(b)
+                if got % (128 << 20) < (1 << 20):
+                    log(f"  {got / 1e6:.0f} MB at {got / 1e6 / max(1e-9, time.time() - t0):.1f} MB/s")
+        return out.stat().st_size
     out.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(out, os.O_RDWR | os.O_CREAT, 0o644)
     os.ftruncate(fd, size)
@@ -172,7 +190,7 @@ def download(url, out: Path, connections=8, chunk=16 << 20):
             except queue.Empty:
                 return
             try:
-                data = get_range(url, a, b)
+                data = get_range(url, a, b, headers)
             except Exception as e:  # noqa: BLE001
                 with lock:
                     errors.append(e)
@@ -200,12 +218,12 @@ def main() -> int:
     ap.add_argument("url")
     ap.add_argument("out", type=Path)
     args = ap.parse_args()
-    link, _cookies = resolve(args.url)
+    link, cookies = resolve(args.url)
     if not link:
         return 1
     Path("build").mkdir(exist_ok=True)
     Path("build/link.txt").write_text(link + "\n", encoding="utf-8")
-    size = download(link, args.out)
+    size = download(link, args.out, cookies=cookies)
     log("saved", args.out, size, "bytes")
     return 0 if size else 1
 

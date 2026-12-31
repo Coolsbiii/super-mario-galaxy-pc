@@ -481,12 +481,12 @@ def release_echo():
                 body = r.read(300_000).decode("utf-8", "replace")
             lines = body.splitlines()
             keep = []
+            keys = ("link:", "opened", "launch:", "mouse click", "token=", "CAPMSG", "no download",
+                    "req: POST", "resp: 200 https://cap.", "resp: 403", "resp: 200 https://cdn.jsdelivr",
+                    "saved", "probe:", "download error", "Traceback", "HTTPError", "Error", "error")
             for line in lines:
-                if line.startswith("[WARN]") or (line.startswith("  ") and "asm" in line):
-                    continue
-                if line.startswith("console: log CAPMSG"):
-                    line = line[:200]
-                keep.append(line[:220])
+                if any(k in line for k in keys):
+                    keep.append(line[:200])
             tail = keep[-30:]
             show(f"release asset {asset['name']} ({asset['size']} B, {asset.get('updated_at')}; {len(lines)} lines)",
                  tail[:30])
