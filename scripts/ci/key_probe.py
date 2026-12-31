@@ -278,17 +278,24 @@ def pfs0_listing(label, zip_url, member_substr, want=65536):
 def datanodes_probe():
     url = "https://datanodes.to/axcutt6zfbu7/Super-Mario-Galaxy-Switch-XCI-Base-Game.rar"
     try:
-        final, raw = get(url, limit=400_000, timeout=40)
+        final, raw = get(url, limit=600_000, timeout=40)
         text = raw.decode("utf-8", "replace")
-        forms = re.findall(r"<form[^>]*>", text)
-        inputs = re.findall(r'<input[^>]*name="([^"]+)"[^>]*value="([^"]*)"', text)
-        links = sorted(set(re.findall(r'https?://[^"\'\s<>]+', text)))
-        keep = [l for l in links if re.search(r"(?i)(download|\.rar|datanodes)", l)]
-        show("datanodes page", [f"landed {final} ({len(text)} B)", f"forms: {forms[:4]}",
-                                f"inputs: {inputs[:12]}", f"links: {keep[:10]}",
-                                f"head: {text[:300]!r}"])
+        scripts = re.findall(r"<script[^>]*src=\"([^\"]+)\"", text)
+        inline = re.findall(r"<script(?![^>]*src)[^>]*>(.*?)</script>", text, re.S)
+        hits = []
+        for i, code in enumerate(inline):
+            for kw in ("api", "download", "token", "fetch(", "XMLHttpRequest", "/d/", "hash"):
+                for m in re.finditer(re.escape(kw), code):
+                    a = max(0, m.start() - 120)
+                    hits.append(f"inline[{i}] …{code[a:m.start() + 160]}…".replace("\n", " "))
+                    break
+        paths = sorted(set(re.findall(r'["\'](/[a-zA-Z0-9_\-/\.]*(?:api|download|d)[a-zA-Z0-9_\-/\.]*)["\']', text)))
+        show("datanodes download page", [f"landed {final} ({len(text)} B)"]
+             + [f"script src: {s}" for s in scripts[:10]]
+             + [f"path: {p}" for p in paths[:20]]
+             + hits[:10])
     except Exception as e:  # noqa: BLE001
-        show("datanodes page", [f"error: {e}"])
+        show("datanodes probe", [f"error: {e}"])
 
 
 if __name__ == "__main__":
