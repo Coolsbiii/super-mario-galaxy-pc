@@ -1,0 +1,45 @@
+name: Walk send.now in WebKit (Cloudflare check)
+
+# A headed Chromium under xvfb stays on "Just a moment..." for send.now; WebKit is Safari's
+# engine and Turnstile may let it through.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/snwk.yml
+
+permissions:
+  contents: write
+
+jobs:
+  walk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Tools
+        run: |
+          python -m pip install --quiet playwright
+          python -m playwright install --with-deps webkit
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb
+      - name: Walk send.now in WebKit
+        env:
+          VIKING_HEADED: '1'
+          WALK_ENGINE: webkit
+        run: |
+          mkdir -p build/snwk
+          xvfb-run -a python scripts/ci/walk.py "https://send.now/jniwb4w0jipm" --seconds 60 --cf 2>&1 | tee build/snwk/snwk.txt || true
+      - name: Publish
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view probe --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create probe --repo "$GITHUB_REPOSITORY" --prerelease \
+              --title "Key probe report" --notes "Public pages only; no keys are stored."
+          gh release upload probe --repo "$GITHUB_REPOSITORY" --clobber build/snwk/snwk.txt || true

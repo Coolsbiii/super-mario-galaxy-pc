@@ -27,17 +27,24 @@ def main() -> int:
     ap.add_argument("url")
     ap.add_argument("--seconds", type=float, default=30.0)
     ap.add_argument("--click", default="")
+    ap.add_argument("--cf", action="store_true", help="try clicking a Cloudflare Turnstile box")
     args = ap.parse_args()
     from playwright.sync_api import sync_playwright
 
     headed = os.environ.get("VIKING_HEADED", "") == "1"
+    engine = os.environ.get("WALK_ENGINE", "chromium").lower()
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=not headed, ignore_default_args=["--enable-automation"],
-                                    args=["--no-sandbox", "--disable-dev-shm-usage",
-                                          "--disable-blink-features=AutomationControlled"])
+        if engine == "webkit":
+            browser = p.webkit.launch(headless=not headed)
+        elif engine == "firefox":
+            browser = p.firefox.launch(headless=not headed)
+        else:
+            browser = p.chromium.launch(headless=not headed, ignore_default_args=["--enable-automation"],
+                                        args=["--no-sandbox", "--disable-dev-shm-usage",
+                                              "--disable-blink-features=AutomationControlled"])
         ctx = browser.new_context(viewport={"width": 1280, "height": 900}, locale="en-US")
         page = ctx.new_page()
-        log(f"launch: headed={headed}")
+        log(f"launch: headed={headed} engine={engine}")
         seen = []
 
         def note(where, url):
@@ -54,8 +61,24 @@ def main() -> int:
         start = time.time()
         clicked = False
         last = 0.0
+        cf_clicks = 0
+        last_cf = 0.0
         while time.time() - start < args.seconds:
             page.wait_for_timeout(1000)
+            if args.cf and time.time() - start > 5 and cf_clicks < 4 and time.time() - last_cf > 10:
+                for fr in page.frames:
+                    if "challenges.cloudflare.com" in fr.url:
+                        try:
+                            el = fr.locator("input[type=checkbox], label").first
+                            if el.count():
+                                el.click(timeout=2000)
+                                cf_clicks += 1
+                                last_cf = time.time()
+                                log(f"clicked the Cloudflare frame element ({cf_clicks})")
+                                break
+                        except Exception as e:  # noqa: BLE001
+                            log("cf click:", str(e)[:120])
+                            last_cf = time.time()
             if args.click and not clicked and time.time() - start > 3:
                 try:
                     loc = page.get_by_text(args.click, exact=False).first
