@@ -15,6 +15,7 @@ on:
   push:
     paths:
       - scripts/ci/akira_get.py
+      - scripts/ci/akira_browser_get.py
       - .github/workflows/akira.yml
 
 permissions:
