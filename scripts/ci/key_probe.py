@@ -404,12 +404,10 @@ def eden_zip_probe():
         head = urllib.request.urlopen(urllib.request.Request(url, headers=UA, method="HEAD"), timeout=60)
         size = int(head.headers.get("Content-Length") or 0)
         entries = central_directory(url, size)
-        listing = [f"{e['usize']:>12}  m{e['method']}  {e['name']}" for e in sorted(entries.values(), key=lambda x: -x["usize"])]
-        show(f"zip {ident}/{name} ({size} B, {len(entries)} members)", listing[:80])
-        want = [e for e in entries.values() if re.search(r"(?i)(title\.keys|prod\.keys|\.keys$)", e["name"])]
-        if not want:
-            show("key files in the zip", ["none by name; see listing above"])
-            return
+        names = sorted(entries.keys())
+        show(f"zip {ident}/{name} ({size} B, {len(entries)} members)", names)
+        want = [e for e in entries.values()
+                if re.search(r"(?i)(\.keys?$|key|firmware|22\.1|prod|title)", e["name"])]
         out = []
         for e in want:
             if e["usize"] > 4 << 20:
@@ -420,15 +418,22 @@ def eden_zip_probe():
             except Exception as exc:  # noqa: BLE001
                 out.append(f"{e['name']}: read error {exc}")
                 continue
-            lines = data.splitlines()
-            hits = []
+            lines = [l for l in data.splitlines() if "=" in l]
+            hits, ids = [], []
             for line in lines:
                 low = line.lower()
-                if "010099c022b96" in low or "010099c022" in low:
+                if "010099c022b96" in low:
                     k, _, v = line.partition("=")
                     v = v.strip()
-                    hits.append(f"MATCH {k.strip()} = {v[:6]}…{v[-2:] if len(v) > 8 else ''} ({len(v)} hex chars)")
-            out.append(f"{e['name']}: {len(lines)} lines, {len(hits)} match(es): " + "; ".join(hits[:8]))
+                    hits.append(f"MATCH {k.strip()} = {v[:6]}… ({len(v)} hex chars)")
+                elif re.match(r"^[0-9a-fA-F]{16}\s*=", line.strip()):
+                    ids.append(line.split("=")[0].strip()[:16])
+            out.append(f"{e['name']}: {e['usize']} B, {len(data.splitlines())} lines, {len(lines)} with '=', "
+                       f"{len(ids)} title ids, {len(hits)} match(es)")
+            if hits:
+                out.extend("  " + h for h in hits)
+            if ids:
+                out.append("  ids: " + ", ".join(sorted(set(ids))[:30]))
         show("edenstorage title.keys probe", out)
     except Exception as e:  # noqa: BLE001
         show("edenstorage zip probe", [f"error: {e}"])
