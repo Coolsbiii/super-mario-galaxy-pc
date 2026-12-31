@@ -227,24 +227,30 @@ def main():
         if rights == bytes(16) and need not in keys:
             print(f'  MISSING {need} in prod.keys')
         if sections and 'plain' not in sections[0]:
-            # Try the standard-crypto (key-area) content key on section 0, in case the NCA is
-            # key-area encrypted with a rights id left in the header.
+            # Sweep the key-area keys and the section CTR layouts on a PFS0 section, to see which
+            # combination the package was encrypted with (a standard-crypto title, or another key).
             start = struct.unpack_from('<I', hdr, 0x240)[0]
             fs = hdr[0x400:0x600]
-            if need in keys and start:
-                area = ('application', 'ocean', 'system')[min(hdr[0x207], 2)]
-                kname = f'key_area_key_{area}_{keygen:02x}'
-                if kname in keys:
-                    kaek = aes_ecb_dec(keys[kname], hdr[0x300:0x340])
-                    content = kaek[32:48]
-                    ctr_hi = fs[0x140:0x148]
-                    abs_off = start * 0x200
-                    iv = ctr_hi[::-1] + (abs_off >> 4).to_bytes(8, 'big')
-                    data = nsp_read(base + off + abs_off, 64)
-                    plain = aes_ctr_dec(content, iv, data)
-                    print(f'  section0 standard-crypto probe: {plain[:4]!r} bytes {plain[:16].hex()}')
-                    if plain[:4] == b'PFS0':
-                        print('  STANDARD CRYPTO WORKS on this NCA (key-area key, not a title key)')
+            if start and sections[0].split('(')[0].endswith('PFS0'):
+                ctr_hi = fs[0x140:0x148]
+                abs_off = start * 0x200
+                data = nsp_read(base + off + abs_off, 64)
+                layouts = {
+                    'revctr_be': ctr_hi[::-1] + (abs_off >> 4).to_bytes(8, 'big'),
+                    'rawctr_be': ctr_hi + (abs_off >> 4).to_bytes(8, 'big'),
+                    'revctr_le': ctr_hi[::-1] + (abs_off >> 4).to_bytes(8, 'little'),
+                }
+                hits = []
+                for ki in range(0x00, 0x14):
+                    name_k = f'key_area_key_application_{ki:02x}'
+                    if name_k not in keys:
+                        continue
+                    ka = aes_ecb_dec(keys[name_k], hdr[0x300:0x340])
+                    content = ka[32:48]
+                    for lname, iv in layouts.items():
+                        if aes_ctr_dec(content, iv, data)[:4] == b'PFS0':
+                            hits.append(f'{name_k}/{lname}')
+                print(f'  PFS0 sweep: {" ".join(hits) if hits else "no key-area key decrypts section 0"}')
 
 
 if __name__ == '__main__':
