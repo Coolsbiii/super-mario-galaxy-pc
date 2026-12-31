@@ -47,10 +47,12 @@ the Galaxy Recomp chassis (DKB Recomp ← TotK Recomp 0.2.8) that its sibling *S
     nginx **503 Service Temporarily Unavailable** every time (checked with and without cookies/referer, and from
     other IPs).
   - **MegaUp**: the page's `DOWNLOAD / VIEW NOW` anchor is a bare placeholder until its 2 s countdown swaps in
-    `download.megaup.net/?url=<token>`; that host sits behind a Cloudflare challenge (Turnstile loop in the
-    headed browser). `scripts/ci/megaup_get.py` + `megaup.yml` drive it and log to the `probe` release.
-  - **Send.now**: page and API are behind Cloudflare for runners (`/api/file/<key>` answers JSON "Invalid key");
-    the free tier is quoted at 100 KB/s.
+    `download.megaup.net/?url=<token>`; that host sits behind a Cloudflare challenge whose Turnstile stays on
+    "Just a moment…" in a headed Chromium under xvfb. `scripts/ci/megaup_get.py` + `megaup.yml` drive it and log to
+    the `probe` release.
+  - **Send.now**: page and API are behind a Cloudflare Turnstile check for runners (`/api/file/<key>` answers JSON
+    "Invalid key"); a headed Chromium and a headed WebKit (`walk.py` with `WALK_ENGINE=webkit`) both stay on
+    "Just a moment…" for 45-60 s. The free tier is quoted at 100 KB/s.
   - **indapk.com's safelinks** (`link.indapk.com/<slug>`, walked by `scripts/ci/walk.py` + `walk.yml`: the page counts
     down five seconds and shows its destination link) point at mirrors that are now gone: the base v0 NSP's MediaFire
     (`mmzcjsd3m6tjq9s`) was DMCA'd 2026-03-05, its Drive file (`1EJR_15bTpu0SeofCJC509H29zbuEpugg`) deleted and its
