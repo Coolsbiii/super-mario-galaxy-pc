@@ -529,5 +529,5 @@ def cap_instr_probe():
 
 
 if __name__ == "__main__":
-    cap_instr_probe()
+    release_echo()
     sys.exit(0)
