@@ -26,7 +26,7 @@ def log(*a):
     print(*a, flush=True)
 
 
-def resolve(url, timeout_s=180.0):
+def resolve(url, timeout_s=240.0):
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
@@ -39,59 +39,38 @@ def resolve(url, timeout_s=180.0):
         page.goto(url, wait_until="domcontentloaded", timeout=90000)
         log("opened", page.url)
         start = time.time()
-        clicked = 0
         link = None
-        described = False
+        clicked_at = None
+        clicks = 0
         while time.time() - start < timeout_s:
-            page.wait_for_timeout(1500)
+            page.wait_for_timeout(1000)
             try:
                 link = page.eval_on_selector("#download-link", "el => el.getAttribute('href') || ''")
             except Exception:  # noqa: BLE001 - the element can be absent mid-load
                 link = None
             if link:
                 break
-            widgets = page.locator("cap-widget").count()
-            if not described and widgets:
-                described = True
-                info = page.evaluate(
-                    """() => {
-                        const w = document.querySelector('cap-widget');
-                        if (!w) return 'no widget';
-                        const r = w.getBoundingClientRect();
-                        const sr = w.shadowRoot;
-                        return JSON.stringify({
-                            rect: [r.x, r.y, r.width, r.height],
-                            hasShadow: !!sr,
-                            shadow: sr ? sr.innerHTML.slice(0, 600) : '',
-                            light: w.innerHTML.slice(0, 200),
-                        });
-                    }"""
-                )
-                log("widget:", info)
-            if widgets and time.time() - start > clicked * 2.5:
-                clicked += 1
-                done = page.evaluate(
-                    """() => {
-                        const w = document.querySelector('cap-widget');
-                        if (!w) return 'no widget';
-                        w.scrollIntoView({block: 'center'});
-                        const root = w.shadowRoot || w;
-                        const el = root.querySelector('button, [role=button], .captcha, input[type=checkbox], label, div[tabindex]') || root.querySelector('*');
-                        if (!el) return 'no inner element';
-                        for (const t of ['pointerdown','mousedown','pointerup','mouseup','click']) {
-                            try { el.dispatchEvent(new MouseEvent(t, {bubbles: true, composed: true, cancelable: true, view: window})); } catch (e) {}
-                        }
-                        try { el.click(); } catch (e) {}
-                        return 'dispatched on ' + el.tagName + '.' + (el.className || '');
-                    }"""
-                )
-                log(f"[{time.time() - start:5.1f}s] click {clicked}: {done}")
-            if clicked and int(time.time() - start) % 8 == 0:
-                try:
-                    txt = page.inner_text("body")[:160].replace("\n", " ")
-                    log(f"[{time.time() - start:5.1f}s] page: {txt}")
-                except Exception:  # noqa: BLE001
-                    pass
+            if page.locator("cap-widget").count():
+                if clicked_at is None or (clicks < 2 and time.time() - clicked_at > 45):
+                    box = page.locator("cap-widget").bounding_box()
+                    if box:
+                        clicks += 1
+                        clicked_at = time.time()
+                        log(f"[{time.time() - start:5.1f}s] mouse click {clicks} at widget centre {box['x'] + box['width'] / 2:.0f},{box['y'] + box['height'] / 2:.0f}")
+                        page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+                if clicked_at and int(time.time() - start) % 10 == 0:
+                    try:
+                        state = page.evaluate(
+                            """() => {
+                                const w = document.querySelector('cap-widget');
+                                const tok = w ? (w.querySelector('input[name="cap-token"]') || {}).value : '';
+                                const d = document.querySelector('#download-link');
+                                return `token=${(tok || '').slice(0, 24)} linkText=${d ? d.textContent.trim().slice(0, 40) : ''}`;
+                            }"""
+                        )
+                        log(f"[{time.time() - start:5.1f}s] {state}")
+                    except Exception:  # noqa: BLE001
+                        pass
         cookies = ctx.cookies()
         browser.close()
     if not link:
