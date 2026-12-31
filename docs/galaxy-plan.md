@@ -20,6 +20,20 @@ the Galaxy Recomp chassis (DKB Recomp ← TotK Recomp 0.2.8) that its sibling *S
   cached on the `smg1-dump` prerelease (`smg1-nsp.zst.partaa` + `.partab`, restore takes a minute), so the fetch run
   takes about two minutes once the key is known. `expected-smg1v131072.json` and `recomp/patches-smg1v131072.txt` come
   next, then the sibling's `galaxy-ci.yml` and `scripts/playtest/` shapes.
+- **Where the title key was looked for (2026-12-31 / 2027-01-01, all dry).** Public keys bundles on archive.org:
+  `title_20250927` (title.keys 16.0.0 to 20.3.0; the 18.0.0 one has ~1,250 entries but predates the 2 Oct 2025 release),
+  `yayproductkeys` (April 2026, 11 KB) and the `nintendo-switch-prodinfo-aes-prod-dev-title-keys` 7z (186 KB title.keys)
+  — none has `010099c022b96000` or `…b96800`. Code search (grep.app, Sourcegraph) and the public titledb have no title key.
+  archive.org has only our ticketless NSP for the title id. The ROM indexes list the game (`HOCVIENGAMING` database:
+  base `[010099C022B96000][v1.0.0][US].nsp` and update `[010099C022B96800][v327680][v1.3.1].nsp`; switchromsz and indapk
+  hide theirs behind safelinks; the Facebook/MediaFire v0 zip was DMCA'd 2026-12-23). Emulator-scene NSPs are usually
+  ticketless like ours, so the next try is a console-dumped NSP with its `.tik` (or the key itself). A `.tik`-bearing NSP
+  is enough even of another version: the title key is per title id, and `scripts/ci/key_probe.py` already shows how to
+  list a remote ZIP's tail and the archive keys bundles.
+- **The 1.3.1 hashes are public.** `seedds/nxnative`'s `dm/games/010099C022B96000/game.tsv` lists update 1.3.1
+  (`v327680`) as modules `main subsdk0 sdk` with `main=9d08cadcbcc1cea428381745291f8bc2`,
+  `subsdk0=8a72a4dcbfd375d2952288284259da94`, `sdk=6075151627016eef437c1312f2e3ed56`; that update's NSP is about 323 MB
+  (base v0 3.55 GB), so a 1.3.1 ticketed dump would let the port pin `smg1v327680` instead of `smg1v131072`.
 - **The package's own record** (the base cnmt): application 010099c022b96000 version 0, Program NCA 4d0ff97b… (3.55 GB,
   sections PFS0 ExeFS + IVFC RomFS + a plain PFS0), Control b9126d07…, LegalInformation 23096f38…. Update cnmt:
   title 010099c022b96800 version 131072, Program NCA 8b7eec6a… (386 MB, PFS0 ExeFS + BKTR RomFS), Control 80ea654e…,
