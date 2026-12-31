@@ -279,26 +279,18 @@ def datanodes_probe():
     base = "https://datanodes.to"
     url = "https://datanodes.to/axcutt6zfbu7/Super-Mario-Galaxy-Switch-XCI-Base-Game.rar"
     try:
-        final, raw = get(url, limit=600_000, timeout=40)
+        final, raw = get(url, limit=1_500_000, timeout=40)
         text = raw.decode("utf-8", "replace")
-        scripts = [s for s in re.findall(r"<script[^>]*src=\"([^\"]+)\"", text) if s.startswith("/")]
-        chunks = []
-        for src in scripts[:2]:
-            _, js = get(base + src, limit=3_000_000, timeout=60)
-            code = js.decode("utf-8", "replace")
-            chunks += re.findall(r'"\./([A-Za-z0-9_\-\.]+\.js)"', code) + re.findall(r"'\./([A-Za-z0-9_\-\.]+\.js)'", code)
-        chunks = sorted(set(chunks))
-        show("datanodes app", [f"landed {final}", f"scripts: {scripts[:2]}", f"chunks: {chunks[:40]}"])
-        folder = scripts[0].rsplit("/", 1)[0] if scripts else "/theme_2023/dist/assets"
-        for name in [c for c in chunks if re.search(r"(?i)download|countdown|file|link", c)][:6]:
-            try:
-                _, js = get(f"{base}{folder}/{name}", limit=1_500_000, timeout=40)
-                code = js.decode("utf-8", "replace")
-                lits = re.findall(r'["\'`]([^"\'`\n]{2,140})["\'`]', code)
-                keep = sorted({s for s in lits if re.search(r"(?i)(^/|api/|download|free|link|turnstile|token|wait|\.php)", s)})
-                show(f"chunk {name} ({len(code)} B)", keep[:90])
-            except Exception as e:  # noqa: BLE001
-                show(f"chunk {name}", [f"error: {e}"])
+        attrs = re.findall(r'data-[a-z0-9\-]+="[^"]{0,120}"', text)
+        show("datanodes page attrs", sorted(set(attrs))[:60])
+        _, js = get(f"{base}/theme_2023/dist/assets/DownloadCountdown-ba123c1f.js", limit=1_500_000, timeout=40)
+        code = js.decode("utf-8", "replace")
+        snips = []
+        for kw in ("fetch(", "download2", "dlToken", "FormData", "captcha-response", "op:", "download2", "step="):
+            for m in list(re.finditer(re.escape(kw), code))[:2]:
+                a = max(0, m.start() - 260)
+                snips.append(f"[{kw}] …{code[a:m.start() + 320]}…".replace("\n", " "))
+        show("countdown chunk", snips[:16])
     except Exception as e:  # noqa: BLE001
         show("datanodes probe", [f"error: {e}"])
 
