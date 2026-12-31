@@ -439,6 +439,29 @@ def eden_zip_probe():
         show("edenstorage zip probe", [f"error: {e}"])
 
 
+def taodung_keys_probe():
+    """taodung's prodkeys/firmware/tools page: does it offer a title.keys (with the 2025 games)?"""
+    import base64
+    page = "https://taodung.com/nintendo-switch-prodkeys-firmware-eden-emulator/"
+    st, hd, final, raw = fetch(page)
+    text = raw.decode("utf-8", "replace")
+    out = [f"page HTTP {st} ({len(text)} B) {final}"]
+    for m in re.finditer(r"(?i)(title[._ ]?keys?|prod\.keys|prodkeys|titlekeys)", text):
+        a = max(0, m.start() - 80)
+        out.append("ctx: " + text[a:m.start() + 120].replace("\n", " "))
+    links = []
+    for m in re.finditer(r'data-tt-b64="([^"]+)"[^>]*>([^<]*)<', text):
+        b = m.group(1).replace("-", "+").replace("_", "/")
+        b += "=" * (-len(b) % 4)
+        try:
+            url = base64.b64decode(b)[::-1].decode("utf-8", "replace").replace("&amp;", "&")
+        except Exception:  # noqa: BLE001
+            url = "?"
+        links.append(f"{m.group(2).strip()[:24]} -> {url[:150]}")
+    out += links[:60]
+    show("taodung prodkeys page", out[:80])
+
+
 if __name__ == "__main__":
-    eden_zip_probe()
+    taodung_keys_probe()
     sys.exit(0)
