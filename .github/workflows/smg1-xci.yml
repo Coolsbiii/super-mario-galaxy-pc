@@ -1,20 +1,20 @@
-name: SMG1 XCI fetch (datanodes -> hactool report)
+name: SMG1 XCI fetch (VikingFile -> hactool report)
 
-# One-off lane: fetch the Super Mario Galaxy (Switch) base-game XCI from datanodes.to through a
-# headless browser, unpack the RAR, and print what hactool can read from it with prod.keys alone
-# (tickets, NCA rights ids, ExeFS/RomFS). The report goes to the probe release; the ROM itself
-# stays on the runner.
+# One-off lane: fetch a Super Mario Galaxy (Switch) package from a VikingFile link through its
+# in-page Cap proof-of-work widget (headless Chromium), unpack the RAR, and print what hactool
+# can read with prod.keys alone (tickets, NCA rights ids, ExeFS/RomFS). The report goes to the
+# probe release; the ROM itself stays on the runner.
 
 on:
   workflow_dispatch:
     inputs:
       url:
-        description: 'datanodes.to link of the XCI archive'
+        description: 'VikingFile page URL of the archive'
         required: false
-        default: 'https://datanodes.to/axcutt6zfbu7/Super-Mario-Galaxy-Switch-XCI-Base-Game.rar'
+        default: 'https://vikingfile.com/f/aZvVm4KlrZ'
   push:
     paths:
-      - scripts/ci/datanodes_get.py
+      - scripts/ci/vikingfile_get.py
       - .github/workflows/smg1-xci.yml
 
 permissions:
@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     env:
-      PAGE_URL: ${{ inputs.url || 'https://datanodes.to/axcutt6zfbu7/Super-Mario-Galaxy-Switch-XCI-Base-Game.rar' }}
+      PAGE_URL: ${{ inputs.url || 'https://vikingfile.com/f/aZvVm4KlrZ' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -46,10 +46,10 @@ jobs:
           python -m pip install --quiet playwright
           python -m playwright install --with-deps chromium
           sudo apt-get install -y -qq unar libmbedtls-dev p7zip-full
-      - name: Fetch the archive through the page
+      - name: Fetch the archive through the captcha widget
         run: |
           mkdir -p build/xci
-          python scripts/ci/datanodes_get.py "$PAGE_URL" build/xci/game.rar --wait 300 2>&1 | tee build/xci/fetch.txt || true
+          python scripts/ci/vikingfile_get.py "$PAGE_URL" build/xci/game.rar 2>&1 | tee build/xci/fetch.txt || true
           ls -l build/xci/ | tee -a build/xci/fetch.txt
       - name: Unpack the archive
         run: |
