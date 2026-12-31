@@ -294,26 +294,26 @@ def datanodes_probe():
 
 
 def hosts_probe():
-    tests = {
-        "vikingfile": "https://vikingfile.com/f/aZvVm4KlrZ",
-        "megaup": "https://megaup.net/a4fa21222329c5284483a14c346a4736/Super_Mario_Galaxy_[010099C022B96800][v327680][taodung.com].rar",
-    }
-    for label, url in tests.items():
-        try:
-            req = urllib.request.Request(url, headers=UA)
-            with urllib.request.urlopen(req, timeout=40) as r:
-                body = r.read(1_500_000).decode("utf-8", "replace")
-                out = [f"{r.status} {r.geturl()} ({len(body)} B)"]
-                for kw in ("download", "token", "api/", "ajax", "data-id", "countdown", "captcha", "action="):
-                    i = body.lower().find(kw)
-                    if i >= 0:
-                        a = max(0, i - 140)
-                        out.append(f"[{kw}@{i}] …{body[a:i + 240]}…".replace("\n", " "))
-                scripts = re.findall(r"<script[^>]*src=\"([^\"]+)\"", body)
-                out.append(f"scripts: {scripts[:6]}")
-                show(f"host {label}", out[:14])
-        except Exception as e:  # noqa: BLE001
-            show(f"host {label}", [f"error: {e}"])
+    try:
+        req = urllib.request.Request("https://vikingfile.com/f/aZvVm4KlrZ", headers=UA)
+        with urllib.request.urlopen(req, timeout=40) as r:
+            body = r.read(1_500_000).decode("utf-8", "replace")
+        i = body.find("captcha-download")
+        show("vikingfile captcha block", [body[max(0, i - 300):i + 2600].replace("\n", " | ")[:2800]])
+    except Exception as e:  # noqa: BLE001
+        show("vikingfile captcha block", [f"error: {e}"])
+    try:
+        _, raw = get("https://cdn.jsdelivr.net/npm/@cap.js/widget@0.1.71/dist/widget.js", limit=500_000, timeout=30)
+        js = raw.decode("utf-8", "replace")
+        out = [f"({len(js)} B)"]
+        for kw in ("challenge", "redeem", "/solutions", "solutions", "sha256", "SHA-256", "difficulty"):
+            i = js.find(kw)
+            if i >= 0:
+                a = max(0, i - 160)
+                out.append(f"[{kw}@{i}] …{js[a:i + 260]}…".replace("\n", " "))
+        show("cap widget", out[:12])
+    except Exception as e:  # noqa: BLE001
+        show("cap widget", [f"error: {e}"])
 
 
 if __name__ == "__main__":
