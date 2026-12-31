@@ -58,7 +58,14 @@ def resolve(page_url, timeout_s=180.0):
         link = None
         while time.time() - start < 60:
             try:
-                link = page.eval_on_selector('a[href*="download.megaup.net"]', "el => el.href")
+                link = page.evaluate(
+                    """() => {
+                        const all = [...document.querySelectorAll('a[href*="download.megaup.net"]')];
+                        const withToken = all.find(a => /[?&]url=/.test(a.href));
+                        if (!withToken && all.length) console.log('placeholder href', all[0].href);
+                        return withToken ? withToken.href : '';
+                    }"""
+                )
             except Exception:  # noqa: BLE001
                 link = None
             if link:
