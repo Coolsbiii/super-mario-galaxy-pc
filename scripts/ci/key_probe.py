@@ -539,23 +539,35 @@ def cap_instr_probe():
 
 
 def indapk_shortlink_probe():
-    """Print the HTML of indapk's 5-second link pages (where the MediaFire/Drive href hides)."""
+    """The indapk 5-second link page: where does its script send the browser?"""
     out = []
-    for slug in ("vln2EQi", "UpYQ", "R03Ug", "edkh"):
+    for slug in ("UpYQ", "edkh", "vln2EQi"):
         url = f"https://link.indapk.com/{slug}"
         try:
             req = urllib.request.Request(url, headers=UA)
             with urllib.request.urlopen(req, timeout=30) as r:
-                body = r.read(20000).decode("utf-8", "replace")
-                out.append(f"{slug}: HTTP {r.status} {r.geturl()} ({len(body)} B): {body[:900]!r}")
-        except urllib.error.HTTPError as e:
-            body = e.read(20000).decode("utf-8", "replace")
-            out.append(f"{slug}: HTTP {e.code} ({len(body)} B): {body[:600]!r}")
+                body = r.read(300000).decode("utf-8", "replace")
+            out.append(f"== {slug} HTTP {r.status} {r.geturl()} ({len(body)} B)")
+            srcs = re.findall(r"<script[^>]+src=[\"']([^\"']+)[\"']", body)
+            out.append("  scripts: " + " ".join(srcs[:10]))
+            inline = re.findall(r"<script[^>]*>(.*?)</script>", body, re.S)
+            for i, code in enumerate(inline):
+                code = code.strip()
+                if not code:
+                    continue
+                hits = [l.strip()[:260] for l in code.splitlines()
+                        if re.search(r"location|href|setTimeout|setInterval|atob|eval|redirect|window\.open|refresh|https?://", l, re.I)]
+                if hits:
+                    out.append(f"  inline[{i}] ({len(code)} B): " + " ⏎ ".join(hits[:8])[:700])
+            for m in re.finditer(r"<meta[^>]+http-equiv=[\"']?refresh[^>]*>", body, re.I):
+                out.append("  meta: " + m.group(0)[:200])
+            for m in re.finditer(r"(?i)(mediafire|drive\.google|pixeldrain|mega\.nz|1fichier)[^\s\"'<>]*", body):
+                out.append("  link: " + m.group(0)[:180])
         except Exception as e:  # noqa: BLE001
-            out.append(f"{slug}: error {e}")
+            out.append(f"== {slug}: error {e}")
     show("indapk shortlink pages", out)
 
 
 if __name__ == "__main__":
-    release_echo()
+    indapk_shortlink_probe()
     sys.exit(0)
