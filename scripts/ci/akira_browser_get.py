@@ -63,17 +63,22 @@ def resolve_browser(file_id, timeout_s=150):
             if not frames_logged and time.time() - start > 4:
                 frames_logged = True
                 log("frames:", [f.url[:100] for f in page.frames])
-            if time.time() - start > 3 and clicks < 4:
+            if time.time() - start > 3 and clicks < 6 and time.time() - last > 8:
                 try:
-                    for fr in page.frames:
-                        if "challenges.cloudflare.com" in fr.url and time.time() - last > 8:
-                            el = fr.locator("input[type=checkbox], label").first
-                            if el.count():
-                                el.click(timeout=2500)
-                                clicks += 1
-                                last = time.time()
-                                log(f"clicked the Turnstile box ({clicks})")
-                                break
+                    box = page.evaluate(
+                        """() => {
+                            const f = [...document.querySelectorAll('iframe')]
+                                .find(i => (i.src || '').includes('challenges.cloudflare.com'));
+                            if (!f) return null;
+                            const r = f.getBoundingClientRect();
+                            return { x: r.x, y: r.y, w: r.width, h: r.height };
+                        }"""
+                    )
+                    if box and box["w"] > 0:
+                        clicks += 1
+                        last = time.time()
+                        log(f"clicking the Turnstile widget at {box['x'] + 24:.0f},{box['y'] + box['h'] / 2:.0f} ({clicks})")
+                        page.mouse.click(box["x"] + 24, box["y"] + box["h"] / 2)
                 except Exception as e:  # noqa: BLE001
                     log("turnstile click:", str(e)[:140])
                     last = time.time()
