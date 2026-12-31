@@ -29,7 +29,7 @@ def show(title, lines):
     print(f"\n== {title} ==")
     if not lines:
         print("  (nothing)")
-    for line in lines[:60]:
+    for line in lines[:200]:
         print(" ", line)
 
 
@@ -464,11 +464,7 @@ def taodung_keys_probe():
 
 def release_echo():
     """Print the latest fetch.txt / report.txt the smg1-xci lane left on the probe release."""
-    import base64
     tok = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
-    for name in ("fetch.txt", "report.txt"):
-        url = f"https://api.github.com/repos/Coolsbiii/super-mario-galaxy-pc/releases/tags/probe"
-        break
     try:
         import urllib.request as u
         h = {"User-Agent": "key-probe", "Accept": "application/vnd.github+json"}
@@ -482,8 +478,16 @@ def release_echo():
                 continue
             req = u.Request(asset["url"], headers={**h, "Accept": "application/octet-stream"})
             with u.urlopen(req, timeout=60) as r:
-                body = r.read(200_000).decode("utf-8", "replace")
-            show(f"release asset {asset['name']} ({asset['size']} B, {asset.get('updated_at')})", body.splitlines())
+                body = r.read(300_000).decode("utf-8", "replace")
+            lines = body.splitlines()
+            keep = []
+            for line in lines:
+                if line.startswith("[WARN]") or line.startswith("  ") and "asm" in line:
+                    continue
+                if asset["name"] == "fetch.txt" and line.startswith("console: log CAPMSG"):
+                    line = line[:260]
+                keep.append(line)
+            show(f"release asset {asset['name']} ({asset['size']} B, {asset.get('updated_at')}; {len(lines)} lines)", keep[-120:])
     except Exception as e:  # noqa: BLE001
         show("release echo", [f"error: {e}"])
 
