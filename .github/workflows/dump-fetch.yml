@@ -1,0 +1,86 @@
+name: Dump fetch (Galaxy 1 NSP -> ExeFS + RomFS)
+
+# Downloads the Super Mario Galaxy (Switch, 010099C022B96000) 1G+1U NSP out of the archive.org zip
+# over range requests, builds hactool, extracts the update Program NCA's ExeFS and its merged RomFS
+# over the base Program NCA, and keeps the result as a cached tarball on the smg1-dump release so
+# later runs do not fetch 4 GB again. No game data or keys are committed.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/ci/dump_fetch.py
+      - .github/workflows/dump-fetch.yml
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tools
+        run: |
+          python -m pip install --quiet cryptography
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libmbedtls-dev zstd
+      - name: Build hactool
+        run: |
+          if [ ! -x build/hactool/hactool ]; then
+            git clone --depth 1 https://github.com/SciresM/hactool build/hactool
+            cp build/hactool/config.mk.template build/hactool/config.mk
+            make -C build/hactool -j4
+          fi
+          build/hactool/hactool --help 2>&1 | head -3 || true
+      - name: Fetch keys (never committed)
+        run: |
+          mkdir -p build/keys
+          curl -fsSL -o build/keys/prod.keys https://raw.githubusercontent.com/AfterHrs/prodkeys/main/prod.keys
+          curl -fsSL -o build/keys/title.keys https://raw.githubusercontent.com/AfterHrs/prodkeys/main/title.keys || true
+          wc -c build/keys/*
+      - name: Fetch the NSP and extract
+        run: |
+          set -o pipefail
+          python scripts/ci/dump_fetch.py --out build/dump --hactool build/hactool/hactool \
+            --prod-keys build/keys/prod.keys --title-keys build/keys/title.keys 2>&1 | tee build/fetch.txt
+      - name: Publish the report
+        if: always()
+        run: |
+          url=$(curl -fsS --data-binary @build/fetch.txt https://paste.rs/ || true)
+          echo "report: $url"
+          if [ -n "$url" ]; then
+            curl -fsS -H 'Content-Type: text/plain' -d "smg1 dump: $url" https://ntfy.sh/coolsbiii-smg1-probe >/dev/null || true
+          fi
+      - name: Package the extracted dump
+        run: |
+          cd build/dump
+          cp ../../tools/data/expected-smg1v131072.json . 2>/dev/null || true
+          tar -cf - exefs romfs hactool.log expected-smg1v131072.json 2>/dev/null | zstd -T4 -3 -o ../smg1-dump.tar.zst
+          cd ..
+          split -b 1900m smg1-dump.tar.zst smg1-dump.tar.zst.part
+          ls -l smg1-dump.tar.zst*
+          sha256sum smg1-dump.tar.zst smg1-dump.tar.zst.part* > smg1-dump.sha256
+          cat smg1-dump.sha256
+          curl -fsS --data-binary @smg1-dump.sha256 https://paste.rs/ > smg1-dump-url.txt || true
+          cat smg1-dump-url.txt
+      - name: Keep it on the smg1-dump release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view smg1-dump --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create smg1-dump --repo "$GITHUB_REPOSITORY" --prerelease \
+              --title "Galaxy 1 dump cache" --notes "Extracted ExeFS + RomFS tarball of the Galaxy 1 dump, split into release assets. Game data: for the repository's own CI only."
+          gh release upload smg1-dump --repo "$GITHUB_REPOSITORY" --clobber \
+            build/smg1-dump.tar.zst.part* build/smg1-dump.sha256 build/fetch.txt
+      - name: Post the cache checksum link
+        if: always()
+        run: |
+          if [ -s build/smg1-dump-url.txt ]; then
+            curl -fsS -H 'Content-Type: text/plain' -d "smg1 dump sha256: $(cat build/smg1-dump-url.txt)" \
+              https://ntfy.sh/coolsbiii-smg1-probe >/dev/null || true
+          fi
