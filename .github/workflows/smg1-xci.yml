@@ -1,0 +1,97 @@
+name: SMG1 XCI fetch (datanodes -> hactool report)
+
+# One-off lane: fetch the Super Mario Galaxy (Switch) base-game XCI from datanodes.to through a
+# headless browser, unpack the RAR, and print what hactool can read from it with prod.keys alone
+# (tickets, NCA rights ids, ExeFS/RomFS). The report goes to the probe release; the ROM itself
+# stays on the runner.
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'datanodes.to link of the XCI archive'
+        required: false
+        default: 'https://datanodes.to/axcutt6zfbu7/Super-Mario-Galaxy-Switch-XCI-Base-Game.rar'
+  push:
+    paths:
+      - scripts/ci/datanodes_get.py
+      - .github/workflows/smg1-xci.yml
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      PAGE_URL: ${{ inputs.url || 'https://datanodes.to/axcutt6zfbu7/Super-Mario-Galaxy-Switch-XCI-Base-Game.rar' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+      - name: Tools
+        run: |
+          python -m pip install --quiet playwright
+          python -m playwright install --with-deps chromium
+          sudo apt-get install -y -qq unar libmbedtls-dev p7zip-full
+      - name: Fetch the archive through the page
+        run: |
+          mkdir -p build/xci
+          python scripts/ci/datanodes_get.py "$PAGE_URL" build/xci/game.rar --wait 300 2>&1 | tee build/xci/fetch.txt || true
+          ls -l build/xci/ | tee -a build/xci/fetch.txt
+      - name: Unpack the archive
+        run: |
+          cd build/xci
+          for f in *.rar; do [ -f "$f" ] && unar -f -q -o out "$f" || true; done
+          find out -type f | head -20
+          du -sh out 2>/dev/null || true
+      - name: Build hactool and fetch prod.keys
+        run: |
+          git clone --depth 1 https://github.com/SciresM/hactool build/hactool
+          cp build/hactool/config.mk.template build/hactool/config.mk
+          make -C build/hactool -j4
+          curl -fsSL -o build/prod.keys https://raw.githubusercontent.com/AfterHrs/prodkeys/main/prod.keys
+          grep -c . build/prod.keys
+      - name: Read the XCI with prod.keys only
+        run: |
+          set -x
+          XCI=$(find build/xci/out -type f \( -iname '*.xci' -o -iname '*.nsp' \) | head -1)
+          echo "image: $XCI" | tee build/report.txt
+          mkdir -p build/xci/root build/xci/sec build/xci/exefs build/xci/romfs
+          timeout 900 build/hactool/hactool -t xci --keyset=build/prod.keys \
+            --rootdir=build/xci/root --securedir=build/xci/sec \
+            --exefsdir=build/xci/exefs --romfsdir=build/xci/romfs "$XCI" > build/xci/hactool.log 2>&1 || true
+          head -80 build/xci/hactool.log >> build/report.txt || true
+          echo "--- root files" >> build/report.txt
+          find build/xci/root -maxdepth 2 -type f -printf '%s %p\n' 2>/dev/null | head -20 >> build/report.txt || true
+          echo "--- securedir" >> build/report.txt
+          ls -l build/xci/sec 2>/dev/null | head -20 >> build/report.txt || true
+          echo "--- exefs" >> build/report.txt
+          ls -l build/xci/exefs 2>/dev/null | head -20 >> build/report.txt || true
+          echo "--- romfs count" >> build/report.txt
+          find build/xci/romfs -type f 2>/dev/null | wc -l >> build/report.txt || true
+          echo "--- ticket / rights in log" >> build/report.txt
+          grep -iE "ticket|rights|titlekey|title key|encrypted|nca" build/xci/hactool.log | head -40 >> build/report.txt || true
+      - name: Publish the report
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat build/report.txt 2>/dev/null || true
+          gh release view probe --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create probe --repo "$GITHUB_REPOSITORY" --prerelease \
+              --title "Key probe report" --notes "Public pages only; no keys are stored."
+          gh release upload probe --repo "$GITHUB_REPOSITORY" --clobber build/report.txt || true
+          [ -f build/xci/fetch.txt ] && gh release upload probe --repo "$GITHUB_REPOSITORY" --clobber build/xci/fetch.txt || true
