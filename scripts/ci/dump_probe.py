@@ -138,6 +138,16 @@ def pfs0_entries(data):
     return out, 16 + count * 24 + strings
 
 
+def aes_ecb_dec(key, data):
+    c = Cipher(algorithms.AES(key), modes.ECB()).decryptor()
+    return c.update(data) + c.finalize()
+
+
+def aes_ctr_dec(key, iv, data):
+    c = Cipher(algorithms.AES(key), modes.CTR(iv)).decryptor()
+    return c.update(data) + c.finalize()
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument('--url', default=ZIP_URL)
@@ -177,8 +187,10 @@ def main():
     for name, off, sz in pfs_entries:
         print(f'  {name}  offset={off}  size={sz}')
 
-    if 'header_key' not in keys:
-        sys.exit('no header_key in prod.keys: cannot open NCA headers')
+    for name, off, sz in pfs_entries:
+        if name.lower().endswith('.cnmt.xml'):
+            raw = nsp_read(base + off, sz)
+            print(f'--- {name}\n{raw.decode("utf-8", "replace")[:1400]}')
     for name, off, sz in pfs_entries:
         if not name.lower().endswith('.nca'):
             continue
@@ -198,11 +210,30 @@ def main():
                                 f'({"CTR" if fs[4] == 3 else "plain" if fs[4] == 1 else fs[4]})')
         kind = CONTENT_TYPES[content_type] if content_type < len(CONTENT_TYPES) else f'type{content_type}'
         print(f'NCA {name}: {magic.decode("latin1", "replace")} {kind} title={title_id:016X} '
-              f'keygen={keygen:#x} rights={"yes" if rights != bytes(16) else "no"} '
+              f'keygen={keygen:#x} kaek={hdr[0x207]} rights={rights.hex()} '
               f'sections=[{" ".join(sections)}]')
         need = f'key_area_key_application_{keygen:02x}'
         if rights == bytes(16) and need not in keys:
             print(f'  MISSING {need} in prod.keys')
+        if sections and 'plain' not in sections[0]:
+            # Try the standard-crypto (key-area) content key on section 0, in case the NCA is
+            # key-area encrypted with a rights id left in the header.
+            start = struct.unpack_from('<I', hdr, 0x240)[0]
+            fs = hdr[0x400:0x600]
+            if need in keys and start:
+                area = ('application', 'ocean', 'system')[min(hdr[0x207], 2)]
+                kname = f'key_area_key_{area}_{keygen:02x}'
+                if kname in keys:
+                    kaek = aes_ecb_dec(keys[kname], hdr[0x300:0x340])
+                    content = kaek[32:48]
+                    ctr_hi = fs[0x140:0x148]
+                    abs_off = start * 0x200
+                    iv = ctr_hi[::-1] + (abs_off >> 4).to_bytes(8, 'big')
+                    data = nsp_read(base + off + abs_off, 64)
+                    plain = aes_ctr_dec(content, iv, data)
+                    print(f'  section0 standard-crypto probe: {plain[:4]!r} bytes {plain[:16].hex()}')
+                    if plain[:4] == b'PFS0':
+                        print('  STANDARD CRYPTO WORKS on this NCA (key-area key, not a title key)')
 
 
 if __name__ == '__main__':
