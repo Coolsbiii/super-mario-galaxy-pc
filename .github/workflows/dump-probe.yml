@@ -36,6 +36,13 @@ jobs:
           set -o pipefail
           python scripts/ci/dump_probe.py --keys build/keys/prod.keys 2>&1 | tee build/probe.txt
           # the run's log is only readable when a job fails; post the report to a public ntfy topic
-          # (no key values or game data in it) so the result can be read from anywhere
-          curl -fsS -H 'Content-Type: text/plain' --data-binary @build/probe.txt \
-            https://ntfy.sh/coolsbiii-smg1-probe >/dev/null || true
+          # in short plain-text chunks (no key values or game data in it) so it can be read anywhere
+          python - <<'PY'
+          import pathlib, urllib.request
+          text = pathlib.Path('build/probe.txt').read_text()
+          for i in range(0, len(text), 3000):
+              req = urllib.request.Request('https://ntfy.sh/coolsbiii-smg1-probe',
+                                           data=text[i:i + 3000].encode(),
+                                           headers={'Content-Type': 'text/plain', 'Title': f'probe-{i // 3000}'})
+              urllib.request.urlopen(req, timeout=30).read()
+          PY
