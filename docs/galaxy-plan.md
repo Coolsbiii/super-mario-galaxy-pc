@@ -1,4 +1,31 @@
-# Galaxy Recomp plan
+# Galaxy Recomp plan (Super Mario Galaxy 1 fork)
+
+Goal: *Super Mario Galaxy* (Nintendo Switch, from the *Super Mario Galaxy* + *Super Mario Galaxy 2* release, title
+010099C022B96000, package update v131072 = 1.2.0) playable on Windows and Linux as a static recompilation, built on
+the Galaxy Recomp chassis (DKB Recomp ← TotK Recomp 0.2.8) that its sibling *Super Mario Galaxy 2* (0100FD8022DAA000,
+1.3.1) grew on. No game files in the repository: each user dumps their own copy and the build runs on their machine.
+
+## Galaxy 1 — findings (2026-12-31)
+
+- **The dump.** archive.org item `010099-c-022-b-96000-0100-fd-8022-daa-000` holds one stored zip (6,995,379,856 B)
+  with both games' NSPs. The Galaxy 1 package `[010099C022B96000] [v131072] (1G+1U).nsp` is 3,941,772,766 B: one PFS0
+  of 10 entries — the base Program, Control, Manual and Meta NCAs, the update Program, Control, Manual and Meta NCAs,
+  two cnmt XMLs — and **no ticket** (no `.tik`, no `.cert`). Both Program NCAs carry a rights id and are title-key
+  encrypted: base `010099c022b960000000000000000012`, update `010099c022b968000000000000000012` (key generation 18).
+  Control, Manual and Meta are standard crypto (key_area_key_application_11 decrypts them). Until a title key for those
+  two rights ids is supplied the Program NCAs cannot be decrypted, so the ExeFS lift waits on it.
+- **The package's own record** (the base cnmt): application 010099c022b96000 version 0, Program NCA 4d0ff97b… (3.55 GB,
+  sections PFS0 ExeFS + IVFC RomFS + a plain PFS0), Control b9126d07…, LegalInformation 23096f38…. Update cnmt:
+  title 010099c022b96800 version 131072, Program NCA 8b7eec6a… (386 MB, PFS0 ExeFS + BKTR RomFS), Control 80ea654e…,
+  LegalInformation 4b3a1a83…, plus two DeltaFragment records. Key generation 18 throughout.
+- **What its sibling port has already proven** (same 2025 Switch release, see below): the code is native ARM64 with
+  Hagi as the Wii layer (GX on Vulkan with SPIR-V made at run time, DSP HLE), 99 `vk*` imports forwarded to the host
+  driver. The community notes on Galaxy 1 (nxnative, 2026) load `main`, `subsdk0` (NintendoSDK_movie) and `sdk`;
+  `subsdk1`–`subsdk4` (GLSLC, nn::pcm, NVIDIA's GL and Vulkan drivers) are replaced by the host's Vulkan layer. `main`'s
+  bss is about 2.9 GB and the game never calls SetHeapSize; the pointer is the controller gyro when docked and the
+  touch screen in handheld mode. Galaxy 1's own later update 1.3.1 is package v327680.
+
+## Super Mario Galaxy 2 — the chassis this fork was built on
 
 Goal: *Super Mario Galaxy 2* (Nintendo Switch, from the *Super Mario Galaxy* + *Super Mario Galaxy 2* release,
 title 0100FD8022DAA000, update 1.3.1) playable on Windows and Linux as a static recompilation, built on DKB Recomp

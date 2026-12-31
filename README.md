@@ -9,11 +9,12 @@
 [![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-support-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Lucas-blip-png)
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/kCkDsqu37y)
 
-**Galaxy Recomp** is a static recompilation of *Super Mario Galaxy 2* (the Nintendo Switch release) into a native PC
+**Galaxy Recomp** is a static recompilation of *Super Mario Galaxy* (the Nintendo Switch release) into a native PC
 application for Windows and Linux. There is no emulator at run time: the game's ARM64 code is translated to C ahead of
 time and compiled into one executable, and its Vulkan calls go straight to your PC's Vulkan driver. It is built on
 [DKB Recomp](https://github.com/Lucas-blip-png/dkb-pc-recomp), which grew out of
-[TotK Recomp](https://github.com/valentderah/totk-pc-recomp).
+[TotK Recomp](https://github.com/valentderah/totk-pc-recomp). This fork retargets the Galaxy Recomp chassis (built for
+*Super Mario Galaxy 2*, title `0100FD8022DAA000`) at *Super Mario Galaxy*, title `010099C022B96000`.
 
 > [!IMPORTANT]
 > **No game files are included, and none ever will be.** You need your own copy of the game, dumped from your own
@@ -115,8 +116,8 @@ untested. Follow the [roadmap](https://github.com/Lucas-blip-png/smg2-pc-recomp/
 carries the installer, never the game: the executable is made from the game's own code, so everyone builds it from
 their own dump.
 
-**Which version of the game?** The Nintendo Switch release (title 0100FD8022DAA000), with update 1.3.1. Other
-versions are refused by their hashes ([tools/data/expected-smg2v131.json](tools/data/expected-smg2v131.json)).
+**Which version of the game?** The Nintendo Switch release (title 010099C022B96000), with its release update 1.2.0
+(package v131072). Other versions are refused by their hashes ([tools/data/expected-smg1v131072.json](tools/data/expected-smg1v131072.json)).
 
 **Linux?** As a preview: RecompLauncher installs the AppImage, and players' reports led to 0.1.1 (the start) and
 0.1.2 (the first frame on Wayland). The packages build and pass their self-test in CI; the game has not been played
