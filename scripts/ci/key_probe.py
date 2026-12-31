@@ -314,6 +314,49 @@ def hosts_probe():
         show("cap.min.js", [f"error: {e}"])
 
 
+def fetch(url, headers=None, limit=2_000_000, timeout=40):
+    req = urllib.request.Request(url, headers={**UA, **(headers or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.headers, r.geturl(), r.read(limit)
+    except Exception as e:  # noqa: BLE001 - an HTTP error still carries headers and a body
+        if hasattr(e, "read"):
+            return getattr(e, "code", 0), getattr(e, "headers", {}), url, e.read(limit)
+        return 0, {}, url, str(e).encode()
+
+
+MEGAUP_PAGE = (
+    "https://megaup.net/33e647b924372dc03fd76e57b7d1277e/"
+    "Super_Mario_Galaxy_%5B010099C022B96000%5D%5Bv0%5D%5Btaodung.com%5D_(2).rar"
+)
+
+
+def megaup_probe():
+    """MegaUp: page -> download.megaup.net/?url=token -> real file? Print what each hop answers."""
+    out = []
+    st, hd, final, raw = fetch(MEGAUP_PAGE)
+    text = raw.decode("utf-8", "replace")
+    out.append(f"page HTTP {st} ({len(text)} B)")
+    m = re.search(r"https://download\.megaup\.net/\?url=[^'\"]+", text)
+    if not m:
+        show("megaup probe", out + ["no download.megaup link in the page"])
+        return
+    dl = m.group(0)
+    out.append(f"token link {dl[:90]}… ({len(dl)} B)")
+    for label, url in (("encoded +", dl.replace("+", "%2B")), ("literal +", dl)):
+        st2, hd2, final2, raw2 = fetch(url, {"Referer": MEGAUP_PAGE, "Accept": "text/html,application/xhtml+xml"})
+        body = raw2.decode("utf-8", "replace")
+        keys = ("location", "content-type", "content-length", "content-disposition", "cf-mitigated", "server")
+        hs = {k: v for k, v in hd2.items() if k.lower() in keys}
+        out.append(f"[{label}] HTTP {st2} {final2[:90]} {hs} {len(body)} B")
+        out.append("  body: " + body[:700].replace("\n", " "))
+        if st2 == 200:
+            urls = re.findall(r"https?://[^\"'\s<>\\]+", body)
+            keep = sorted(set(u for u in urls if any(x in u for x in ("megaup", ".rar", "download", "cloudflare", "gstatic"))))
+            out.append("  urls: " + " | ".join(u[:140] for u in keep[:12]))
+    show("megaup probe", out)
+
+
 if __name__ == "__main__":
-    hosts_probe()
+    megaup_probe()
     sys.exit(0)
