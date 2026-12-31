@@ -538,6 +538,24 @@ def cap_instr_probe():
     show("cap instrumentation probe", out)
 
 
+def indapk_shortlink_probe():
+    """Print the HTML of indapk's 5-second link pages (where the MediaFire/Drive href hides)."""
+    out = []
+    for slug in ("vln2EQi", "UpYQ", "R03Ug", "edkh"):
+        url = f"https://link.indapk.com/{slug}"
+        try:
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=30) as r:
+                body = r.read(20000).decode("utf-8", "replace")
+                out.append(f"{slug}: HTTP {r.status} {r.geturl()} ({len(body)} B): {body[:900]!r}")
+        except urllib.error.HTTPError as e:
+            body = e.read(20000).decode("utf-8", "replace")
+            out.append(f"{slug}: HTTP {e.code} ({len(body)} B): {body[:600]!r}")
+        except Exception as e:  # noqa: BLE001
+            out.append(f"{slug}: error {e}")
+    show("indapk shortlink pages", out)
+
+
 if __name__ == "__main__":
-    release_echo()
+    indapk_shortlink_probe()
     sys.exit(0)
