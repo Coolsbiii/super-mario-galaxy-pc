@@ -11,7 +11,7 @@ on:
       - .github/workflows/key-probe.yml
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   probe:
@@ -26,4 +26,13 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq p7zip-full
-          python scripts/ci/key_probe.py
+          python scripts/ci/key_probe.py 2>&1 | tee probe.txt
+      - name: Publish the probe report
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view probe --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create probe --repo "$GITHUB_REPOSITORY" --prerelease \
+              --title "Key probe report" --notes "Output of scripts/ci/key_probe.py. Public pages only; no keys are stored."
+          gh release upload probe --repo "$GITHUB_REPOSITORY" --clobber probe.txt || true

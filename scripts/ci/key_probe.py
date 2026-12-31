@@ -281,19 +281,15 @@ def datanodes_probe():
         final, raw = get(url, limit=600_000, timeout=40)
         text = raw.decode("utf-8", "replace")
         scripts = re.findall(r"<script[^>]*src=\"([^\"]+)\"", text)
-        inline = re.findall(r"<script(?![^>]*src)[^>]*>(.*?)</script>", text, re.S)
-        hits = []
-        for i, code in enumerate(inline):
-            for kw in ("api", "download", "token", "fetch(", "XMLHttpRequest", "/d/", "hash"):
-                for m in re.finditer(re.escape(kw), code):
-                    a = max(0, m.start() - 120)
-                    hits.append(f"inline[{i}] …{code[a:m.start() + 160]}…".replace("\n", " "))
-                    break
-        paths = sorted(set(re.findall(r'["\'](/[a-zA-Z0-9_\-/\.]*(?:api|download|d)[a-zA-Z0-9_\-/\.]*)["\']', text)))
-        show("datanodes download page", [f"landed {final} ({len(text)} B)"]
-             + [f"script src: {s}" for s in scripts[:10]]
-             + [f"path: {p}" for p in paths[:20]]
-             + hits[:10])
+        show("datanodes page", [f"landed {final} ({len(text)} B)", f"scripts: {scripts}"])
+        for src in scripts[:3]:
+            if not src.startswith("/"):
+                continue
+            _, js = get("https://datanodes.to" + src, limit=3_000_000, timeout=60)
+            code = js.decode("utf-8", "replace")
+            lits = sorted(set(re.findall(r'["\'`]([^"\'`\n]{0,80}(?:api|download|ticket|token|hash)[^"\'`\n]{0,80})["\'`]', code)))
+            lits = [s for s in lits if len(s) > 3]
+            show(f"js {src} ({len(code)} B)", lits[:80] + [f"…{code[i:i+160]}…".replace('\n', ' ') for i in [m.start() for m in list(re.finditer('download', code))[:6]]])
     except Exception as e:  # noqa: BLE001
         show("datanodes probe", [f"error: {e}"])
 
