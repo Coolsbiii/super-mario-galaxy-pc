@@ -27,13 +27,19 @@ def resolve_browser(file_id, timeout_s=150):
     from playwright.sync_api import sync_playwright
 
     headed = os.environ.get("VIKING_HEADED", "") == "1"
+    channel = os.environ.get("BROWSER_CHANNEL") or None
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=not headed, ignore_default_args=["--enable-automation"],
-                                    args=["--no-sandbox", "--disable-dev-shm-usage",
-                                          "--disable-blink-features=AutomationControlled"])
+        args = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-blink-features=AutomationControlled"]
+        try:
+            browser = p.chromium.launch(channel=channel, headless=not headed,
+                                        ignore_default_args=["--enable-automation"], args=args)
+        except Exception as e:  # noqa: BLE001
+            log(f"channel {channel} launch failed ({str(e)[:120]}), using bundled Chromium")
+            channel = None
+            browser = p.chromium.launch(headless=not headed, ignore_default_args=["--enable-automation"], args=args)
         ctx = browser.new_context(viewport={"width": 1280, "height": 900}, locale="en-US")
         page = ctx.new_page()
-        log(f"launch: headed={headed}")
+        log(f"launch: headed={headed} channel={channel}")
         page.on("console", lambda m: log("console:", m.type, m.text[:200]) if m.type in ("error", "warning") else None)
         found = {}
 
@@ -74,7 +80,7 @@ def resolve_browser(file_id, timeout_s=150):
                     log("iframes:", str(info)[:500])
                 except Exception as e:  # noqa: BLE001
                     log("iframe info:", str(e)[:120])
-            if time.time() - start > 3 and clicks < 8 and time.time() - last_click > 6:
+            if time.time() - start > 6 and clicks < 3 and time.time() - last_click > 20:
                 last_click = time.time()
                 try:
                     box = None

@@ -31,6 +31,7 @@ jobs:
     timeout-minutes: 300
     env:
       FILE_ID: ${{ inputs.file_id || 'qPez4Bog5mOY' }}
+      USE_URL: '0'
       LINK_URL: ${{ inputs.url || 'https://akirabox.com/download/e1._eFdgNkPxkzpstzZfv_raeFLE9_-kk78YnlELYeNFeb0pIIUmsD5GV59vBtiK76UmqQNDwNjWugUzJLpD0hQZk0IRTaJzlna2iB7VOlHflZ5F35zgvJb3RSxv5V2v6C-QdJHSCMKFiW-mMTtlYrXr3N57tt8ohL2lt9zjGwhYtEeZvU2kaiXIvH2SCRFJgtIuVgNfTbk4bf2xgLJyR1C_pxiKToqu1An_8_8c51ZBdeI9wyH6swrwbPt08M9lZ_EIur3cLJS_0u4b8E4vAJ_23tOy6xORoRoquinwwSs05wsMAiUWKJDTN6tWWCrRaGKMpcKK4wpYYZXqFrYKS5oDf6-v1geTWwh-sSALlxUnHJPV276XxMbzXpD5UUSNeFlB15iFbatdCJIDrcMLDH-_x0EARod2qvt3JeJH1kSVQttWEPx_ThE10LPMhOcwJYdjlmz6Fh95uhN/Super+Mario+Galaxy+%5B010099C022B96800%5D%5Bv327680%5D%5Btaodung.com%5D.rar' }}
     steps:
       - uses: actions/checkout@v4
@@ -51,17 +52,19 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq unar libmbedtls-dev p7zip-full zstd
-          if [ -z "$LINK_URL" ]; then
+          if [ "$USE_URL" != "1" ]; then
             sudo apt-get install -y -qq xvfb
             python -m pip install --quiet playwright
             python -m playwright install --with-deps chromium
+            python -m playwright install chrome || true
           fi
       - name: Fetch the file
         env:
           VIKING_HEADED: '1'
+          BROWSER_CHANNEL: chrome
         run: |
           mkdir -p build/akira
-          if [ -n "$LINK_URL" ]; then
+          if [ "$USE_URL" = "1" ] && [ -n "$LINK_URL" ]; then
             python scripts/ci/akira_get.py "$FILE_ID" build/akira/pkg.rar --url "$LINK_URL" 2>&1 | tee build/akira/log.txt || true
           else
             xvfb-run -a python scripts/ci/akira_browser_get.py "$FILE_ID" build/akira/pkg.rar 2>&1 | tee build/akira/log.txt || true
