@@ -1,0 +1,68 @@
+name: MegaUp fetch (Cloudflare hop -> file)
+
+# One-off lane: open a MegaUp page in a headed Chromium, follow its download.megaup.net hop
+# through Cloudflare, capture the file link and fetch it with parallel ranges. The log is
+# published on the probe release; the archive itself stays on the runner.
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'MegaUp page URL'
+        required: false
+        default: 'https://megaup.net/a4fa21222329c5284483a14c346a4736/Super_Mario_Galaxy_%5B010099C022B96800%5D%5Bv327680%5D%5Btaodung.com%5D.rar'
+  push:
+    paths:
+      - scripts/ci/megaup_get.py
+      - .github/workflows/megaup.yml
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      PAGE_URL: ${{ inputs.url || 'https://megaup.net/a4fa21222329c5284483a14c346a4736/Super_Mario_Galaxy_%5B010099C022B96800%5D%5Bv327680%5D%5Btaodung.com%5D.rar' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+      - name: Tools
+        run: |
+          python -m pip install --quiet playwright
+          python -m playwright install --with-deps chromium
+          sudo apt-get install -y -qq xvfb unar libmbedtls-dev p7zip-full
+      - name: Fetch through the Cloudflare hop
+        env:
+          VIKING_HEADED: '1'
+        run: |
+          mkdir -p build/megaup
+          xvfb-run -a python scripts/ci/megaup_get.py "$PAGE_URL" build/megaup/update.rar 2>&1 | tee build/megaup/fetch.txt || true
+          ls -l build/megaup | tee -a build/megaup/fetch.txt || true
+      - name: Unpack
+        run: |
+          mkdir -p build/megaup/out
+          for f in build/megaup/*.rar; do [ -f "$f" ] && unar -f -q -o build/megaup/out "$f" || true; done
+          find build/megaup/out -type f -printf '%s %p\n' | head -20 >> build/megaup/fetch.txt || true
+      - name: Publish the log
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view probe --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create probe --repo "$GITHUB_REPOSITORY" --prerelease \
+              --title "Key probe report" --notes "Public pages only; no keys are stored."
+          gh release upload probe --repo "$GITHUB_REPOSITORY" --clobber build/megaup/fetch.txt || true
