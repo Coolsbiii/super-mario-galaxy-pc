@@ -357,6 +357,31 @@ def megaup_probe():
     show("megaup probe", out)
 
 
+def sendnow_probe():
+    """Send.now: where does the page's Download button point, and what does that answer?"""
+    page = "https://send.now/jniwb4w0jipm"
+    out = []
+    st, hd, final, raw = fetch(page)
+    text = raw.decode("utf-8", "replace")
+    out.append(f"page HTTP {st} ({len(text)} B) {final}")
+    srcs = re.findall(r'<script[^>]+src="([^"]+)"', text)
+    out.append("scripts: " + " ".join(srcs[:10]))
+    for pat in (r"/api/[A-Za-z0-9_/\-]+", r"https?://[a-z0-9.\-]*send\.now[^\"'\s<>]*"):
+        hits = sorted(set(re.findall(pat, text)))
+        out.append(f"{pat}: " + " | ".join(hits[:14]))
+    inline = re.findall(r"<script[^>]*>(.*?)</script>", text, re.S)
+    for i, body in enumerate(inline[:6]):
+        if body.strip():
+            out.append(f"inline[{i}]: {body.strip()[:600]!r}")
+    for cand in ("https://send.now/api/file/jniwb4w0jipm", "https://send.now/api/files/jniwb4w0jipm",
+                 "https://send.now/api/download/jniwb4w0jipm", "https://send.now/download/jniwb4w0jipm",
+                 "https://send.now/jniwb4w0jipm/download"):
+        s2, h2, f2, b2 = fetch(cand, limit=20000)
+        keys = {k: v for k, v in h2.items() if k.lower() in ("content-type", "content-length", "location", "content-range")}
+        out.append(f"{cand}: HTTP {s2} {keys} {len(b2)} B {b2[:200]!r}")
+    show("send.now probe", out)
+
+
 if __name__ == "__main__":
-    megaup_probe()
+    sendnow_probe()
     sys.exit(0)
