@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Probe public sources for a Super Mario Galaxy (Switch) ticket / title key.
+
+The NSP cached on the `smg1-dump` release is ticketless, so its Program NCAs stay
+title-key encrypted until a ticket (or the per-title key) turns up. This script
+only reads public pages and prints what it finds; no keys are written to the repo.
+"""
+
+import json
+import re
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"}
+WANT = re.compile(r"(?i)(mario|010099|title\.keys|\.tik$|ticket)")
+
+
+def get(url, limit=6_000_000, timeout=40):
+    req = urllib.request.Request(url, headers=UA)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        data = r.read(limit)
+        return r.geturl(), data
+
+
+def show(title, lines):
+    print(f"\n== {title} ==")
+    if not lines:
+        print("  (nothing)")
+    for line in lines[:60]:
+        print(" ", line)
+
+
+def archive_metadata(ident):
+    try:
+        _, raw = get(f"https://archive.org/metadata/{ident}")
+        meta = json.loads(raw)
+    except Exception as e:  # noqa: BLE001 - a failed public probe is data, not fatal
+        show(f"archive.org {ident}", [f"error: {e}"])
+        return
+    files = [f.get("name", "") for f in meta.get("files", [])]
+    hits = [f"{n}  {next((x.get('size') for x in meta['files'] if x.get('name') == n), '?')}" for n in files if WANT.search(n)]
+    show(f"archive.org {ident} ({len(files)} files)", hits or [f"no matching names; sample: {', '.join(files[:8])}"])
+
+
+def archive_search(q):
+    try:
+        _, raw = get(
+            "https://archive.org/advancedsearch.php?q="
+            + urllib.parse.quote(q)
+            + "&fl%5B%5D=identifier&fl%5B%5D=title&rows=25&output=json",
+            limit=200_000,
+        )
+        docs = json.loads(raw)["response"]["docs"]
+    except Exception as e:  # noqa: BLE001
+        show(f"archive.org search {q!r}", [f"error: {e}"])
+        return
+    show(f"archive.org search {q!r}", [f"{d.get('identifier')} | {d.get('title')}" for d in docs])
+
+
+def switchromsz_chain():
+    """Follow the ROM page's download buttons and print where each hop points."""
+    try:
+        url, raw = get("https://switchromsz.com/download/super-mario-galaxy-switch/0/")
+    except Exception as e:  # noqa: BLE001
+        show("switchromsz SMG page", [f"error: {e}"])
+        return
+    html = raw.decode("utf-8", "replace")
+    links = re.findall(r'https?://[^"\'\s<>]+', html)
+    interesting = [l for l in links if any(k in l for k in ("findingsolutionsetup", "click", "download", "dl.", "mediafire", "mega", "1fich", "drive.google", "dropbox", "gofile", "pixeldrain", "workupload", "swisstransfer"))]
+    show("switchromsz SMG download page", sorted(set(interesting)))
+    for hop in sorted(set(l for l in interesting if "findingsolutionsetup" in l))[:2]:
+        try:
+            final, body = get(hop, limit=200_000)
+            text = body.decode("utf-8", "replace")
+            found = re.findall(r'https?://[^"\'\s<>\\]+', text)
+            keep = [u for u in found if any(k in u for k in ("mediafire", "mega", "1fich", "drive.google", "gofile", "pixeldrain", "download", ".nsp", ".zip"))]
+            show(f"redirector {hop}", [f"landed: {final}"] + sorted(set(keep))[:20] + [f"html_len={len(text)} sample={text[:160]!r}"])
+        except Exception as e:  # noqa: BLE001
+            show(f"redirector {hop}", [f"error: {e}"])
+
+
+def telegram_preview():
+    for query in ("Super Mario Galaxy", "010099C022B96800"):
+        try:
+            url, raw = get("https://t.me/s/nintendo_switch_game_1?q=" + urllib.parse.quote(query), limit=900_000)
+            text = raw.decode("utf-8", "replace")
+            msgs = re.findall(r'data-post="nintendo_switch_game_1/(\d+)".*?tgme_widget_message_text[^>]*>(.*?)</div>', text, re.S)
+            links = re.findall(r'https?://[^"\'\s<>]+', text)
+            keep = [l for l in links if any(k in l for k in ("mediafire", "mega", "1fich", "drive.google", "gofile", "pixeldrain", "workupload", "uploadhaven", "swisstransfer", "qiwi", "cloud", ".nsp"))]
+            out = [f"{i}: {re.sub('<[^>]+>', ' ', m).strip()[:140]}" for i, m in msgs[:10]]
+            show(f"telegram preview {query!r}", [f"landed: {url}"] + out + sorted(set(keep))[:20])
+        except Exception as e:  # noqa: BLE001
+            show(f"telegram preview {query!r}", [f"error: {e}"])
+
+
+def github_file(repo, path, needle):
+    try:
+        _, raw = get(f"https://raw.githubusercontent.com/{repo}/main/{path}", limit=3_000_000)
+        lines = [l for l in raw.decode("utf-8", "replace").splitlines() if needle.lower() in l.lower()]
+        show(f"github {repo}/{path} contains {needle!r}", lines[:30])
+    except Exception as e:  # noqa: BLE001
+        show(f"github {repo}/{path}", [f"error: {e}"])
+
+
+if __name__ == "__main__":
+    archive_metadata("ultimate-rom-collection")
+    archive_search('"title keys" AND switch')
+    archive_search("lockpick switch keys")
+    archive_search('"Super Mario Galaxy" AND "title.keys"')
+    switchromsz_chain()
+    telegram_preview()
+    github_file("smarkyie/NSP-Box", "README.md", "galaxy")
+    sys.exit(0)

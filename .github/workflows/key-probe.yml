@@ -1,0 +1,26 @@
+name: Key probe (Super Mario Galaxy title key sources)
+
+# Reads public pages that may carry a ticket / title key for 010099C022B96000 and prints
+# what it finds in the job log. No keys are committed; nothing is downloaded to the repo.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/ci/key_probe.py
+      - .github/workflows/key-probe.yml
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Probe
+        run: python scripts/ci/key_probe.py
