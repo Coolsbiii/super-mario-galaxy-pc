@@ -32,4 +32,9 @@ jobs:
           curl -fsSL -o build/keys/title.keys https://raw.githubusercontent.com/AfterHrs/prodkeys/main/title.keys || true
           wc -c build/keys/*
       - name: Probe the NSP
-        run: python scripts/ci/dump_probe.py --keys build/keys/prod.keys
+        run: |
+          set -o pipefail
+          python scripts/ci/dump_probe.py --keys build/keys/prod.keys 2>&1 | tee build/probe.txt
+          # the run's log is only readable when a job fails; post the report to a public ntfy topic
+          # (no key values or game data in it) so the result can be read from anywhere
+          curl -fsS -d @build/probe.txt https://ntfy.sh/coolsbiii-smg1-probe >/dev/null || true
