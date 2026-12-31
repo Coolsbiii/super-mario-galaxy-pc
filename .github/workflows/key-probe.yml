@@ -5,6 +5,8 @@ name: Key probe (Super Mario Galaxy title key sources)
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '*/10 * * * *'
   push:
     paths:
       - scripts/ci/key_probe.py
