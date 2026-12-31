@@ -42,7 +42,9 @@ jobs:
           docker-images: true
           swap-storage: true
       - name: Tools
-        run: sudo apt-get install -y -qq unar libmbedtls-dev p7zip-full zstd
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq unar libmbedtls-dev p7zip-full zstd
       - name: Fetch through the API
         run: |
           mkdir -p build/akira
@@ -89,7 +91,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          NSP=$(find build/akira/out -type f -iname '*.nsp' | head -1)
+          mkdir -p build/akira
+          NSP=$(find build/akira/out -type f -iname '*.nsp' 2>/dev/null | head -1 || true)
           [ -n "$NSP" ] && [ -s "$NSP" ] || exit 0
           name=$(basename "$NSP" | tr ' []' '___')
           gh release view smg1-taodung --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
@@ -107,7 +110,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          grep -v 'Failed to match key' build/akira/log.txt | tail -150 > build/akira/akira.txt || true
+          mkdir -p build/akira
+          grep -v 'Failed to match key' build/akira/log.txt 2>/dev/null | tail -150 > build/akira/akira.txt || true
           gh release view probe --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create probe --repo "$GITHUB_REPOSITORY" --prerelease \
               --title "Key probe report" --notes "Public pages only; no keys are stored."
