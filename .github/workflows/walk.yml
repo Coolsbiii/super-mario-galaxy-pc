@@ -1,0 +1,47 @@
+name: Walk a shortlink page (headed Chromium)
+
+# Follows indapk's 5-second link pages (which POST a hidden form and bounce through ad pages)
+# to see where each link finally lands: Google Drive, MediaFire, PixelDrain.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/ci/walk.py
+      - .github/workflows/walk.yml
+
+permissions:
+  contents: write
+
+jobs:
+  walk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Tools
+        run: |
+          python -m pip install --quiet playwright
+          python -m playwright install --with-deps chromium
+          sudo apt-get install -y -qq xvfb
+      - name: Walk the indapk links
+        env:
+          VIKING_HEADED: '1'
+        run: |
+          mkdir -p build/walk
+          for slug in UpYQ vln2EQi edkh R03Ug; do
+            echo "=== $slug" | tee -a build/walk/walk.txt
+            xvfb-run -a python scripts/ci/walk.py "https://link.indapk.com/$slug" --seconds 30 2>&1 | tee -a build/walk/walk.txt || true
+          done
+      - name: Publish the log
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view probe --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create probe --repo "$GITHUB_REPOSITORY" --prerelease \
+              --title "Key probe report" --notes "Public pages only; no keys are stored."
+          gh release upload probe --repo "$GITHUB_REPOSITORY" --clobber build/walk/walk.txt || true
