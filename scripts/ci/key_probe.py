@@ -292,5 +292,7 @@ def datanodes_probe():
 
 
 if __name__ == "__main__":
-    datanodes_probe()
+    for ident in ("Switch-Backups", "romset-backup-switch", "NSP-GAMES-SW", "nspgames",
+                  "friday-the-13th-the-game-v-0-010092-a-00-c-4-b-6000"):
+        archive_metadata(ident)
     sys.exit(0)
