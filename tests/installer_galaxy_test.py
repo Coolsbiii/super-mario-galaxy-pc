@@ -1453,7 +1453,8 @@ assert '--full-build' in a and pathlib.Path(a[a.index('--expected')+1]).name=='e
         # This checkout's pinned real hashes reject the synthetic fixture, after selecting the correct pipeline.
         self.assertEqual(result.returncode, 1, result.stderr)
         events = [json.loads(line) for line in result.stdout.splitlines()]
-        self.assertEqual(next(e['id'] for e in events if e['type']=='error'), 'dkb.exefs_invalid')
+        self.assertEqual(next(e['id'] for e in events if e['type']=='error'), 'dkb.exefs_invalid',
+                         msg=f'events={events!r} stderr={result.stderr!r}')
 
     def test_catalogs_cover_same_messages_and_placeholders(self):
         import re
