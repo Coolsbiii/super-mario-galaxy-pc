@@ -293,6 +293,26 @@ def datanodes_probe():
         show("datanodes probe", [f"error: {e}"])
 
 
+def sites_probe():
+    pages = {
+        "nsw2u": "https://nsw2u.com/?s=super+mario+galaxy",
+        "nsw2u_org": "https://nsw2u.org/?s=super+mario+galaxy",
+        "ziperto": "https://www.ziperto.com/?s=super+mario+galaxy",
+        "romspure": "https://romspure.cc/?s=super+mario+galaxy",
+        "nswgame": "https://nswgame.com/?s=super+mario+galaxy",
+    }
+    for label, url in pages.items():
+        try:
+            final, raw = get(url, limit=600_000, timeout=30)
+            text = raw.decode("utf-8", "replace")
+            links = sorted({l for l in re.findall(r'https?://[^"\'\s<>]+', text)
+                            if re.search(r"(?i)(mario|galaxy|010099)", l)})
+            hosts = sorted({re.sub(r"https?://([^/]+).*", r"\1", l) for l in re.findall(r'https?://[^"\'\s<>]+', text)})
+            show(f"site {label}", [f"{url} -> {final} ({len(text)} B)", f"hosts: {hosts[:20]}", *links[:12]])
+        except Exception as e:  # noqa: BLE001
+            show(f"site {label}", [f"error: {e}"])
+
+
 if __name__ == "__main__":
-    datanodes_probe()
+    sites_probe()
     sys.exit(0)
