@@ -488,6 +488,41 @@ def release_echo():
         show("release echo", [f"error: {e}"])
 
 
+def cap_instr_probe():
+    """Ask Cap for a challenge and decode the instrumentation script it hands out."""
+    import base64
+    import zlib
+    out = []
+    try:
+        req = urllib.request.Request(
+            "https://cap.vikingfile.com/c117c2301f/challenge", data=b"",
+            headers={**UA, "Content-Type": "application/json", "Origin": "https://vik1ngf1le.online",
+                     "Referer": "https://vik1ngf1le.online/"}, method="POST")
+        with urllib.request.urlopen(req, timeout=40) as r:
+            body = json.loads(r.read())
+        out.append(f"keys: {sorted(body.keys())} format={body.get('format')}")
+        ch = body.get("challenges")
+        if ch is None and "challenge" in body:
+            out.append(f"format1 challenge: {json.dumps(body)[:400]}")
+            ch = []
+        for c in ch or []:
+            proto = c.get("protocol")
+            payload = c.get("payload") or {}
+            out.append(f"protocol {proto}: payload keys {sorted(payload.keys())} "
+                       f"{ {k: (str(v)[:60] if not isinstance(v, str) or len(v) < 80 else str(v)[:60] + '…') for k, v in payload.items()} }")
+            blob = c.get("payload", {}).get("blob")
+            if isinstance(blob, str):
+                try:
+                    js = zlib.decompressobj(-15).decompress(base64.b64decode(blob)).decode("utf-8", "replace")
+                    out.append(f"instrumentation script ({len(js)} chars):")
+                    out.append(js[:6000])
+                except Exception as exc:  # noqa: BLE001
+                    out.append(f"blob decode failed: {exc}")
+    except Exception as e:  # noqa: BLE001
+        out.append(f"error: {e}")
+    show("cap instrumentation probe", out)
+
+
 if __name__ == "__main__":
-    release_echo()
+    cap_instr_probe()
     sys.exit(0)
