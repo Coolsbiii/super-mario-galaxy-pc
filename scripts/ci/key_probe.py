@@ -9,6 +9,7 @@ only reads public pages and prints what it finds; no keys are written to the rep
 import json
 import os
 import re
+import struct
 import sys
 import urllib.parse
 import urllib.request
@@ -189,39 +190,93 @@ def shortlinks():
     show("indapk shortlinks", out)
 
 
-def pfs0_listing(label, url, want=65536):
-    """Read the start of an NSP (PFS0) and print every entry name, marking ticket/cert ones."""
+TAIL = 1 << 20
+CD_ENTRY = struct.Struct("<4sHHHHHHIIIHHHHHII")   # central directory header through the local header offset
+
+
+def central_directory(url, size):
+    """{name: entry} from a remote ZIP's central directory over Range (ZIP64 records included)."""
+    tail = range_get(url, max(0, size - TAIL), size - 1)
+    at = tail.rfind(b"PK\x05\x06")
+    if at < 0 or at + 22 > len(tail):
+        raise RuntimeError("no end-of-central-directory record in the tail")
+    cd_size, cd_off = struct.unpack_from("<II", tail, at + 12)
+    loc = tail.rfind(b"PK\x06\x07", 0, at)
+    if loc >= 0:
+        zip64_off = struct.unpack_from("<Q", tail, loc + 8)[0]
+        head = range_get(url, zip64_off, zip64_off + 55)
+        if head[:4] != b"PK\x06\x06":
+            raise RuntimeError("ZIP64 record missing where its locator points")
+        cd_size = struct.unpack_from("<Q", head, 40)[0]
+        cd_off = struct.unpack_from("<Q", head, 48)[0]
+    if not cd_size or not cd_off or cd_off + cd_size > size:
+        raise RuntimeError(f"bad central directory offset {cd_off} size {cd_size}")
+    cd = range_get(url, cd_off, cd_off + cd_size - 1)
+    entries, p = {}, 0
+    while p + CD_ENTRY.size <= len(cd) and cd[p:p + 4] == b"PK\x01\x02":
+        (_, _, _, _, method, _, _, _, csize, usize, nlen, elen, clen, _, _, _, loff) = CD_ENTRY.unpack_from(cd, p)
+        name = cd[p + CD_ENTRY.size:p + CD_ENTRY.size + nlen].decode("utf-8", errors="replace")
+        extra = cd[p + CD_ENTRY.size + nlen:p + CD_ENTRY.size + nlen + elen]
+        q = 0
+        while q + 4 <= len(extra):
+            tag, n = struct.unpack_from("<HH", extra, q)
+            if tag == 1:
+                vals = extra[q + 4:q + 4 + n]
+                k = 0
+                if usize == 0xFFFFFFFF:
+                    usize = struct.unpack_from("<Q", vals, k)[0]
+                    k += 8
+                if csize == 0xFFFFFFFF:
+                    csize = struct.unpack_from("<Q", vals, k)[0]
+                    k += 8
+                if loff == 0xFFFFFFFF:
+                    loff = struct.unpack_from("<Q", vals, k)[0]
+            q += 4 + n
+        entries[name] = dict(name=name, method=method, csize=csize, usize=usize, offset=loff)
+        p += CD_ENTRY.size + nlen + elen + clen
+    return entries
+
+
+def pfs0_listing(label, zip_url, member_substr, want=65536):
+    """Read the first bytes of a stored NSP inside a remote zip and print its PFS0 entries."""
     try:
-        req = urllib.request.Request(url, headers=UA)
-        with urllib.request.urlopen(req, timeout=90) as r:
-            head = r.read(want)
-        if head[:4] != b"PFS0":
-            show(f"pfs0 {label}", [f"not PFS0: {head[:16]!r}"])
+        head = urllib.request.urlopen(urllib.request.Request(zip_url, headers=UA, method="HEAD"), timeout=60)
+        size = int(head.headers.get("Content-Length") or 0)
+        entries = central_directory(zip_url, size)
+        matches = [e for e in entries.values() if member_substr.lower() in e["name"].lower()]
+        if len(matches) != 1:
+            show(f"pfs0 {label}", [f"{len(matches)} members match {member_substr!r}: {[e['name'] for e in entries.values()]}"])
             return
-        count = int.from_bytes(head[4:8], "little")
-        strtab = int.from_bytes(head[8:12], "little")
-        entries = []
+        entry = matches[0]
+        if entry["method"] != 0:
+            show(f"pfs0 {label}", [f"{entry['name']} is deflated (method {entry['method']})"])
+            return
+        local = range_get(zip_url, entry["offset"], entry["offset"] + 29)
+        nlen, elen = struct.unpack_from("<HH", local, 26)
+        data = entry["offset"] + 30 + nlen + elen
+        blob = range_get(zip_url, data, data + min(want, entry["usize"]) - 1)
+        if blob[:4] != b"PFS0":
+            show(f"pfs0 {label}", [f"not PFS0: {blob[:16]!r}"])
+            return
+        count = int.from_bytes(blob[4:8], "little")
+        names = []
         for i in range(min(count, 2000)):
             off = 16 + i * 24
-            if off + 24 > len(head):
+            if off + 24 > len(blob):
                 break
-            size = int.from_bytes(head[off + 8:off + 16], "little")
-            name_off = int.from_bytes(head[off + 16:off + 20], "little")
-            name_start = 16 + count * 24 + name_off
-            name_end = head.find(b"\0", name_start)
-            name = head[name_start:name_end].decode("utf-8", "replace") if name_end > 0 else "?"
-            entries.append((name, int.from_bytes(head[off:off + 8], "little"), size))
-        lines = [f"{c} entries, {len(entries)} listed"]
-        for name, _o, size in entries:
-            mark = " <== TICKET" if name.lower().endswith((".tik", ".cert")) else ""
-            lines.append(f"  {name}  {size}{mark}")
-        show(f"pfs0 {label}", lines[:220])
+            fsize = int.from_bytes(blob[off + 8:off + 16], "little")
+            name_off = int.from_bytes(blob[off + 16:off + 20], "little")
+            start = 16 + count * 24 + name_off
+            end = blob.find(b"\0", start)
+            name = blob[start:end].decode("utf-8", "replace") if end > 0 else "?"
+            names.append(f"  {fsize:>12}  {name}{'  <== TICKET' if name.lower().endswith(('.tik', '.cert')) else ''}")
+        show(f"pfs0 {label} [{entry['name']}] {entry['usize']} B, {count} entries", names[:200])
     except Exception as e:  # noqa: BLE001
         show(f"pfs0 {label}", [f"error: {e}"])
 
 
 if __name__ == "__main__":
-    base = "https://archive.org/download/010099-c-022-b-96000-0100-fd-8022-daa-000/%5B010099C022B96000%5D%20-%20%5B0100FD8022DAA000%5D.zip/"
-    pfs0_listing("galaxy2 nsp", base + "%5B0100FD8022DAA000%5D%20%5Bv131072%5D%20%281G%2B1U%29.nsp")
-    pfs0_listing("galaxy1 nsp", base + "%5B010099C022B96000%5D%20%5Bv131072%5D%20%281G%2B1U%29.nsp")
+    zip_url = "https://archive.org/download/010099-c-022-b-96000-0100-fd-8022-daa-000/%5B010099C022B96000%5D%20-%20%5B0100FD8022DAA000%5D.zip"
+    pfs0_listing("galaxy2 nsp", zip_url, "0100FD8022DAA000] [v131072")
+    pfs0_listing("galaxy1 nsp", zip_url, "010099C022B96000] [v131072")
     sys.exit(0)
