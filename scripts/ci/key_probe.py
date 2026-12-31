@@ -555,13 +555,11 @@ def indapk_shortlink_probe():
                 code = code.strip()
                 if not code:
                     continue
-                hits = [l.strip()[:260] for l in code.splitlines()
-                        if re.search(r"location|href|setTimeout|setInterval|atob|eval|redirect|window\.open|refresh|https?://", l, re.I)]
-                if hits:
-                    out.append(f"  inline[{i}] ({len(code)} B): " + " ⏎ ".join(hits[:8])[:700])
-            for m in re.finditer(r"<meta[^>]+http-equiv=[\"']?refresh[^>]*>", body, re.I):
-                out.append("  meta: " + m.group(0)[:200])
-            for m in re.finditer(r"(?i)(mediafire|drive\.google|pixeldrain|mega\.nz|1fichier)[^\s\"'<>]*", body):
+                if "app_vars" in code or re.search(r"location|href|setTimeout|setInterval|atob|eval|redirect|window\.open|refresh", code, re.I):
+                    out.append(f"  inline[{i}] ({len(code)} B): {code[:1500]}")
+            for m in re.finditer(r"(?i)(?:data-[a-z-]*(?:url|href|link)[a-z-]*|id=[\"']?(?:go|btn|link)[^ >]*)[^>]{0,200}", body):
+                out.append("  attr: " + m.group(0)[:200])
+            for m in re.finditer(r"(?i)(mediafire|drive\.google|pixeldrain|mega\.nz|1fichier)[^\s\"'<>]{0,120}", body):
                 out.append("  link: " + m.group(0)[:180])
         except Exception as e:  # noqa: BLE001
             out.append(f"== {slug}: error {e}")
