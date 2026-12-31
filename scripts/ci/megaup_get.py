@@ -79,6 +79,9 @@ def resolve(page_url, timeout_s=180.0):
         page.goto(link, wait_until="domcontentloaded", timeout=90000)
         start = time.time()
         last = 0.0
+        last_cf_click = -1e9
+        cf_clicks = 0
+        frames_logged = False
         while time.time() - start < timeout_s:
             page.wait_for_timeout(1000)
             title = ""
@@ -88,6 +91,24 @@ def resolve(page_url, timeout_s=180.0):
                 pass
             if download_info.get("url"):
                 break
+            if title and "moment" in title.lower() and time.time() - start > 4 and cf_clicks < 4 \
+                    and time.time() - last_cf_click > 8:
+                try:
+                    if not frames_logged:
+                        frames_logged = True
+                        log("frames:", [f.url[:100] for f in page.frames])
+                    for fr in page.frames:
+                        if "challenges.cloudflare.com" in fr.url:
+                            el = fr.locator("input[type=checkbox], label").first
+                            if el.count():
+                                el.click(timeout=2500)
+                                cf_clicks += 1
+                                last_cf_click = time.time()
+                                log(f"clicked the Turnstile box ({cf_clicks})")
+                                break
+                except Exception as e:  # noqa: BLE001
+                    log("turnstile click:", str(e)[:160])
+                    last_cf_click = time.time()
             if title and "moment" not in title.lower():
                 if time.time() - last >= 5:
                     last = time.time()
