@@ -276,33 +276,19 @@ def pfs0_listing(label, zip_url, member_substr, want=65536):
 
 
 def datanodes_probe():
-    base = "https://datanodes.to"
     url = "https://datanodes.to/axcutt6zfbu7/Super-Mario-Galaxy-Switch-XCI-Base-Game.rar"
     try:
         final, raw = get(url, limit=1_500_000, timeout=40)
         text = raw.decode("utf-8", "replace")
-        out = [f"landed {final}"]
-        form = urllib.parse.urlencode({"op": "download1", "id": "axcutt6zfbu7", "method_free": "Free Download",
-                                       "referer": base + "/"}).encode()
-        req = urllib.request.Request(url, data=form, headers={**UA, "Content-Type": "application/x-www-form-urlencoded"})
-        try:
-            with urllib.request.urlopen(req, timeout=60) as r:
-                body = r.read(1_500_000).decode("utf-8", "replace")
-                out.append(f"post download1 -> {r.geturl()} ({len(body)} B)")
-                for kw in ("rand", "dl_token", "dlToken", "method_free", "freeMethod", "captcha", "download2", "data-dl"):
-                    i = body.find(kw)
-                    if i >= 0:
-                        a = max(0, i - 160)
-                        out.append(f"body[{kw}@{i}] …{body[a:i + 260]}…".replace("\n", " "))
-        except Exception as e:  # noqa: BLE001
-            out.append(f"post download1 error: {e}")
-        _, js = get(f"{base}/theme_2023/dist/assets/DownloadCountdown-ba123c1f.js", limit=1_500_000, timeout=40)
-        code = js.decode("utf-8", "replace")
-        for kw in ("Bn.", "params:", "op:", ".get("):
-            for m in list(re.finditer(re.escape(kw), code))[:2]:
-                a = max(0, m.start() - 160)
-                out.append(f"cd[{kw}] …{code[a:m.start() + 220]}…".replace("\n", " "))
-        show("datanodes countdown", out[:16])
+        out = [f"landed {final} ({len(text)} B)"]
+        scripts = re.findall(r"<script([^>]*)>(.*?)</script>", text, re.S)
+        out.append(f"scripts: {len(scripts)}")
+        for i, (attrs, body) in enumerate(scripts):
+            if "src=" in attrs:
+                out.append(f"script[{i}] src {attrs.strip()[:80]}")
+            else:
+                out.append(f"script[{i}] ({len(body)} B): {body.strip()[:600]!r}")
+        show("datanodes inline", out[:24])
     except Exception as e:  # noqa: BLE001
         show("datanodes probe", [f"error: {e}"])
 
