@@ -169,6 +169,16 @@ def main():
         print(f'  {name!r} method={method} csize={csize} size={size} off={local_off} flags={flags:#x}')
         if name.rsplit('/', 1)[-1] == args.nsp:
             target = (name, method, csize, size, local_off)
+        if name.lower().endswith('.nsp') and method == 0:
+            try:
+                st = data_offset(args.url, local_off)
+                head = http_range(args.url, st, st + (64 << 10) - 1)[2]
+                sub, _ = pfs0_entries(head)
+                print(f'  PFS0 of {name.rsplit("/", 1)[-1]}: {len(sub)} entries')
+                for sn, so, ss in sub:
+                    print(f'    {sn} size={ss}')
+            except Exception as e:  # noqa: BLE001
+                print(f'  (could not read PFS0 of {name}: {e})')
     if target is None:
         sys.exit(f'{args.nsp} not found in the zip')
     _, method, csize, size, local_off = target
@@ -207,7 +217,8 @@ def main():
             start, end = struct.unpack_from('<II', hdr, 0x240 + 16 * i)
             if start or end:
                 sections.append(f'{i}:{FS_TYPES.get(fs[2:4], fs[2:4].hex())}'
-                                f'({"CTR" if fs[4] == 3 else "plain" if fs[4] == 1 else fs[4]})')
+                                f'({"CTR" if fs[4] == 3 else "plain" if fs[4] == 1 else fs[4]})'
+                                f'@{start},{end}')
         kind = CONTENT_TYPES[content_type] if content_type < len(CONTENT_TYPES) else f'type{content_type}'
         print(f'NCA {name}: {magic.decode("latin1", "replace")} {kind} title={title_id:016X} '
               f'keygen={keygen:#x} kaek={hdr[0x207]} rights={rights.hex()} '
