@@ -276,21 +276,17 @@ def pfs0_listing(label, zip_url, member_substr, want=65536):
 
 
 def datanodes_probe():
-    base = "https://datanodes.to"
     url = "https://datanodes.to/axcutt6zfbu7/Super-Mario-Galaxy-Switch-XCI-Base-Game.rar"
     try:
         final, raw = get(url, limit=1_500_000, timeout=40)
         text = raw.decode("utf-8", "replace")
-        attrs = re.findall(r'data-[a-z0-9\-]+="[^"]{0,120}"', text)
-        show("datanodes page attrs", sorted(set(attrs))[:60])
-        _, js = get(f"{base}/theme_2023/dist/assets/DownloadCountdown-ba123c1f.js", limit=1_500_000, timeout=40)
-        code = js.decode("utf-8", "replace")
-        snips = []
-        for kw in ("fetch(", "download2", "dlToken", "FormData", "captcha-response", "op:", "download2", "step="):
-            for m in list(re.finditer(re.escape(kw), code))[:2]:
-                a = max(0, m.start() - 260)
-                snips.append(f"[{kw}] …{code[a:m.start() + 320]}…".replace("\n", " "))
-        show("countdown chunk", snips[:16])
+        out = [f"landed {final} ({len(text)} B)"]
+        for kw in ("dlToken", "dl_token", "freeMethod", "free_method", "rand", "captcha", "sizeGated", "data-props", "data-page", "createApp"):
+            i = text.find(kw)
+            if i >= 0:
+                a = max(0, i - 220)
+                out.append(f"[{kw}@{i}] …{text[a:i + 320]}…".replace("\n", " "))
+        show("datanodes config", out[:14])
     except Exception as e:  # noqa: BLE001
         show("datanodes probe", [f"error: {e}"])
 
