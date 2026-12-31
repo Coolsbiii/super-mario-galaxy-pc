@@ -7,9 +7,9 @@ only reads public pages and prints what it finds; no keys are written to the rep
 """
 
 import json
+import os
 import re
 import sys
-import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -104,12 +104,40 @@ def github_file(repo, path, needle):
         show(f"github {repo}/{path}", [f"error: {e}"])
 
 
+def sevenz_keys():
+    """Pull the small 7z keys bundle from archive.org and look for our title ids."""
+    import subprocess
+    import tempfile
+    url = "https://archive.org/download/nintendo-switch-prodinfo-aes-prod-dev-title-keys/Nintendo%20-%20Switch%20-%20PRODINFO%20-%20AES%20Prod%20-%20Dev%20-%20Title%20Keys.7z"
+    try:
+        _, blob = get(url, limit=4_000_000)
+        with tempfile.TemporaryDirectory() as d:
+            archive = f"{d}/keys.7z"
+            with open(archive, "wb") as fh:
+                fh.write(blob)
+            subprocess.run(["7z", "x", "-y", f"-o{d}/out", archive], check=True, stdout=subprocess.DEVNULL)
+            out = []
+            for root, _, names in os.walk(f"{d}/out"):
+                for name in names:
+                    path = os.path.join(root, name)
+                    out.append(f"file: {os.path.relpath(path, d + '/out')} ({os.path.getsize(path)} B)")
+                    try:
+                        text = open(path, "r", errors="replace").read()
+                    except Exception:  # noqa: BLE001 - binary members are listed, not read
+                        continue
+                    for line in text.splitlines():
+                        low = line.lower()
+                        if "010099c022b96000" in low or "010099c022b96800" in low:
+                            out.append(f"MATCH {name}: {line.strip()}")
+            show("nintendo-switch-prodinfo keys 7z", out)
+    except Exception as e:  # noqa: BLE001
+        show("nintendo-switch-prodinfo keys 7z", [f"error: {e}"])
+
+
 if __name__ == "__main__":
     archive_metadata("ultimate-rom-collection")
+    sevenz_keys()
     archive_search('"title keys" AND switch')
-    archive_search("lockpick switch keys")
     archive_search('"Super Mario Galaxy" AND "title.keys"')
-    switchromsz_chain()
-    telegram_preview()
     github_file("smarkyie/NSP-Box", "README.md", "galaxy")
     sys.exit(0)

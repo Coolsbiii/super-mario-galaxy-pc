@@ -23,4 +23,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Probe
-        run: python scripts/ci/key_probe.py
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq p7zip-full
+          python scripts/ci/key_probe.py
