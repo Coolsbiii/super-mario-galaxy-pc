@@ -462,6 +462,32 @@ def taodung_keys_probe():
     show("taodung prodkeys page", out[:80])
 
 
+def release_echo():
+    """Print the latest fetch.txt / report.txt the smg1-xci lane left on the probe release."""
+    import base64
+    tok = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    for name in ("fetch.txt", "report.txt"):
+        url = f"https://api.github.com/repos/Coolsbiii/super-mario-galaxy-pc/releases/tags/probe"
+        break
+    try:
+        import urllib.request as u
+        h = {"User-Agent": "key-probe", "Accept": "application/vnd.github+json"}
+        if tok:
+            h["Authorization"] = f"Bearer {tok}"
+        req = u.Request("https://api.github.com/repos/Coolsbiii/super-mario-galaxy-pc/releases/tags/probe", headers=h)
+        with u.urlopen(req, timeout=40) as r:
+            rel = json.loads(r.read())
+        for asset in rel.get("assets", []):
+            if asset["name"] not in ("fetch.txt", "report.txt"):
+                continue
+            req = u.Request(asset["url"], headers={**h, "Accept": "application/octet-stream"})
+            with u.urlopen(req, timeout=60) as r:
+                body = r.read(200_000).decode("utf-8", "replace")
+            show(f"release asset {asset['name']} ({asset['size']} B, {asset.get('updated_at')})", body.splitlines())
+    except Exception as e:  # noqa: BLE001
+        show("release echo", [f"error: {e}"])
+
+
 if __name__ == "__main__":
-    taodung_keys_probe()
+    release_echo()
     sys.exit(0)

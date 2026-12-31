@@ -23,6 +23,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Probe
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq p7zip-full
