@@ -1,0 +1,35 @@
+name: Dump probe (Galaxy 1 NSP)
+
+# Reads the archive.org NSP's header tables only: entry list, NCA headers (content type, title id,
+# key generation, file-system types) and whether the local prod.keys covers the key generation.
+# Writes no game data into the repo or into any artifact.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - scripts/ci/dump_probe.py
+      - .github/workflows/dump-probe.yml
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Python deps
+        run: python -m pip install --quiet cryptography
+      - name: Fetch keys (never committed)
+        run: |
+          mkdir -p build/keys
+          curl -fsSL -o build/keys/prod.keys https://raw.githubusercontent.com/AfterHrs/prodkeys/main/prod.keys
+          curl -fsSL -o build/keys/title.keys https://raw.githubusercontent.com/AfterHrs/prodkeys/main/title.keys || true
+          wc -c build/keys/*
+      - name: Probe the NSP
+        run: python scripts/ci/dump_probe.py --keys build/keys/prod.keys
