@@ -473,17 +473,21 @@ def release_echo():
         req = u.Request("https://api.github.com/repos/Coolsbiii/super-mario-galaxy-pc/releases/tags/probe", headers=h)
         with u.urlopen(req, timeout=40) as r:
             rel = json.loads(r.read())
-        for asset in rel.get("assets", []):
-            if asset["name"] not in ("fetch.txt",):
+        rel_assets = {a["name"]: a for a in rel.get("assets", [])}
+        show("release assets", [f"{a['name']} {a['size']} B {a.get('updated_at')}" for a in rel.get("assets", [])])
+        for name in ("fetch.txt", "megaup-fetch.txt"):
+            asset = rel_assets.get(name)
+            if not asset:
                 continue
             req = u.Request(asset["url"], headers={**h, "Accept": "application/octet-stream"})
             with u.urlopen(req, timeout=60) as r:
                 body = r.read(300_000).decode("utf-8", "replace")
             lines = body.splitlines()
             keep = []
-            keys = ("link:", "opened", "launch:", "mouse click", "token=", "CAPMSG", "no download",
+            keys = ("link:", "opened", "launch:", "hop:", "mouse click", "token=", "CAPMSG", "no download",
                     "req: POST", "resp: 200 https://cap.", "resp: 403", "resp: 200 https://cdn.jsdelivr",
-                    "saved", "probe:", "download error", "Traceback", "HTTPError", "Error", "error")
+                    "saved", "probe:", "download error", "download event:", "title=", "text=",
+                    "Traceback", "HTTPError", "Error", "error")
             for line in lines:
                 if any(k in line for k in keys):
                     keep.append(line[:200])
