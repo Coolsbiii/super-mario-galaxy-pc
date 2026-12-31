@@ -566,6 +566,36 @@ def indapk_shortlink_probe():
     show("indapk shortlink pages", out)
 
 
+def akira_probe():
+    """AkiraBox is not behind Cloudflare: look for the API endpoints its download page calls."""
+    page = "https://akirabox.to/qPez4Bog5mOY/file"
+    out = []
+    st, hd, final, raw = fetch(page)
+    text = raw.decode("utf-8", "replace")
+    out.append(f"page HTTP {st} ({len(text)} B) {final}")
+    out.append("apis on page: " + " | ".join(sorted(set(re.findall(r"/api/[A-Za-z0-9_/\-]+", text)))[:20]))
+    srcs = re.findall(r'src="([^"]+\.js[^"]*)"', text)
+    out.append(f"scripts: {len(srcs)}")
+    seen = set()
+    for src in srcs[:40]:
+        url = src if src.startswith("http") else "https://akirabox.to" + src
+        if url in seen:
+            continue
+        seen.add(url)
+        try:
+            s2, h2, f2, body = fetch(url, limit=1_500_000)
+            js = body.decode("utf-8", "replace")
+            hits = sorted(set(re.findall(r"/api/[A-Za-z0-9_/\-\.]+", js)))
+            if hits:
+                out.append(f"{url.rsplit('/', 1)[-1]} ({len(js)} B): " + " ".join(hits[:30]))
+            for kw in ("download_url", "downloadUrl", "get-download", "file_url", "direct-link"):
+                if kw in js:
+                    out.append(f"  {url.rsplit('/', 1)[-1]} mentions {kw}")
+        except Exception as e:  # noqa: BLE001
+            out.append(f"{url}: err {str(e)[:80]}")
+    show("akirabox probe", out)
+
+
 if __name__ == "__main__":
-    indapk_shortlink_probe()
+    akira_probe()
     sys.exit(0)
