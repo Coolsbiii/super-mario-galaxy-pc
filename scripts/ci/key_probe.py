@@ -134,10 +134,39 @@ def sevenz_keys():
         show("nintendo-switch-prodinfo keys 7z", [f"error: {e}"])
 
 
+def range_get(url, start, end, timeout=60):
+    req = urllib.request.Request(url, headers={**UA, "Range": f"bytes={start}-{end}"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        if r.status != 206:
+            raise RuntimeError(f"range not honoured: HTTP {r.status}")
+        return r.read(end - start + 1)
+
+
+def zip_listing(ident, name):
+    """Read the tail of a ZIP over Range and list what its central directory holds."""
+    url = f"https://archive.org/download/{ident}/{urllib.parse.quote(name)}"
+    try:
+        head = urllib.request.urlopen(urllib.request.Request(url, headers=UA, method="HEAD"), timeout=60)
+        size = int(head.headers.get("Content-Length") or 0)
+        tail_len = min(size, 6_000_000)
+        blob = range_get(url, size - tail_len, size - 1)
+        names = []
+        for m in re.finditer(rb"PK\x01\x02", blob):
+            off = m.start()
+            nlen = int.from_bytes(blob[off + 28:off + 30], "little")
+            raw = blob[off + 46:off + 46 + nlen]
+            names.append(raw.decode("cp437", "replace"))
+        keep = [
+            n for n in names
+            if re.search(r"(?i)(^[^/]+/?$|exefs|/main$|main\.npdm|romfs|\.nsp|\.tik$|\.xci|hagi|gamadata|subsdk|/sdk$|010099)", n)
+        ]
+        show(f"zip {ident}/{name} ({size} B, {len(names)} names in tail)", keep[:160])
+    except Exception as e:  # noqa: BLE001
+        show(f"zip {ident}/{name}", [f"error: {e}"])
+
+
 if __name__ == "__main__":
-    archive_metadata("ultimate-rom-collection")
-    sevenz_keys()
-    archive_search('"title keys" AND switch')
-    archive_search('"Super Mario Galaxy" AND "title.keys"')
-    github_file("smarkyie/NSP-Box", "README.md", "galaxy")
+    zip_listing("super-mario-galaxy-recomp-nebula", "Windows.zip")
+    zip_listing("super-mario-galaxy-nebula-2.0", "Windows.zip")
+    zip_listing("super-mario-galaxy-2-recomp", "Windows.zip")
     sys.exit(0)
