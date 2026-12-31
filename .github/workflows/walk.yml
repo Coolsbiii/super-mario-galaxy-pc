@@ -32,7 +32,7 @@ jobs:
           VIKING_HEADED: '1'
         run: |
           mkdir -p build/walk
-          for slug in UpYQ vln2EQi edkh R03Ug; do
+          for slug in PK31f teRhuwy 5PRH 3ptO; do
             echo "=== $slug" | tee -a build/walk/walk.txt
             xvfb-run -a python scripts/ci/walk.py "https://link.indapk.com/$slug" --seconds 30 2>&1 | tee -a build/walk/walk.txt || true
           done
