@@ -295,8 +295,6 @@ def datanodes_probe():
 
 def hosts_probe():
     tests = {
-        "1fichier": "https://1fichier.com/?0r19ayd3ylllfnui0rxo&af=3743721",
-        "send_now": "https://send.now/zemq17gxe7xj",
         "vikingfile": "https://vikingfile.com/f/aZvVm4KlrZ",
         "megaup": "https://megaup.net/a4fa21222329c5284483a14c346a4736/Super_Mario_Galaxy_[010099C022B96800][v327680][taodung.com].rar",
     }
@@ -304,12 +302,16 @@ def hosts_probe():
         try:
             req = urllib.request.Request(url, headers=UA)
             with urllib.request.urlopen(req, timeout=40) as r:
-                body = r.read(400_000).decode("utf-8", "replace")
-                forms = re.findall(r"<form[^>]*>", body)[:3]
-                hrefs = [h for h in sorted(set(re.findall(r'href="([^"]+)"', body))) if re.search(r"(?i)download|dl|\.rar|file", h)][:12]
-                scripts = re.findall(r"<script[^>]*src=\"([^\"]+)\"", body)[:5]
-                show(f"host {label}", [f"{r.status} {r.geturl()} ({len(body)} B)", f"title: {re.findall(r'<title>(.*?)</title>', body)[:1]}",
-                                       f"forms: {forms}", f"hrefs: {hrefs}", f"scripts: {scripts}"])
+                body = r.read(1_500_000).decode("utf-8", "replace")
+                out = [f"{r.status} {r.geturl()} ({len(body)} B)"]
+                for kw in ("download", "token", "api/", "ajax", "data-id", "countdown", "captcha", "action="):
+                    i = body.lower().find(kw)
+                    if i >= 0:
+                        a = max(0, i - 140)
+                        out.append(f"[{kw}@{i}] …{body[a:i + 240]}…".replace("\n", " "))
+                scripts = re.findall(r"<script[^>]*src=\"([^\"]+)\"", body)
+                out.append(f"scripts: {scripts[:6]}")
+                show(f"host {label}", out[:14])
         except Exception as e:  # noqa: BLE001
             show(f"host {label}", [f"error: {e}"])
 
