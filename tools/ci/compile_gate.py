@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
 import build_game  # noqa: E402
 
-STUB = ROOT / 'tools' / 'ci' / 'stub' / 'smg2v131'
+STUB = ROOT / 'tools' / 'ci' / 'stub' / 'smg1v131072'
 
 
 def main():

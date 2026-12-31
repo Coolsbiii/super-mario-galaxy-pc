@@ -67,7 +67,7 @@ class InstallerTest(unittest.TestCase):
         self.calls = []
         for p in (self.root, self.exefs, self.romfs):
             p.mkdir()
-        for name in ('main', 'subsdk2', 'sdk', 'rtld', 'main.npdm'):
+        for name in ('main', 'subsdk0', 'sdk', 'rtld', 'main.npdm'):
             (self.exefs / name).write_bytes(('synthetic ' + name).encode())
         (self.romfs / 'folder').mkdir()
         (self.romfs / 'folder' / 'café.bin').write_bytes(b'synthetic resource' * 23)
@@ -75,19 +75,19 @@ class InstallerTest(unittest.TestCase):
         for name in ('tools/data', 'recomp', 'runtime', 'llvm/bin', 'deps/include', 'deps/lib', 'bin'):
             (self.root / name).mkdir(parents=True, exist_ok=True)
         hashes = {p.name: b.sha256(p) for p in self.exefs.iterdir()}
-        (self.root / 'tools/data/expected-smg2v131.json').write_text(json.dumps({'exefs_sha256': hashes}))
+        (self.root / 'tools/data/expected-smg1v131072.json').write_text(json.dumps({'exefs_sha256': hashes}))
         (self.root / 'runtime/romfs.c').write_text('// synthetic fixture')
-        (self.root / 'recomp/patches-smg2v131.txt').write_text('# synthetic patch table')
+        (self.root / 'recomp/patches-smg1v131072.txt').write_text('# synthetic patch table')
         shutil.copyfile(ROOT / 'tools/dkb_pack_romfs.py', self.root / 'tools/dkb_pack_romfs.py')
         (self.root / 'tools/romfs_index.py').write_text('# synthetic fixture')
         (self.root / 'recomp/gen.py').write_text('''
 import json, pathlib, sys
 a=sys.argv; out=pathlib.Path(a[a.index('--out')+1])
-assert a[a.index('--modules')+1]=='main,subsdk2,sdk'
-assert pathlib.Path(a[a.index('--patches')+1]).name=='patches-smg2v131.txt'
+assert a[a.index('--modules')+1]=='main,subsdk0,sdk'
+assert pathlib.Path(a[a.index('--patches')+1]).name=='patches-smg1v131072.txt'
 out.mkdir(parents=True,exist_ok=True)
 (out/'layout.json').write_text('{}'); (out/'patches.h').write_text('// synthetic')
-for name in ('main','subsdk2','sdk'):
+for name in ('main','subsdk0','sdk'):
     (out/name).mkdir(exist_ok=True)
     (out/name/(name+'_0000.c')).write_text('// synthetic fixture, no game code')
     (out/name/'manifest.json').write_text(json.dumps({'chunks':[name+'_0000.c'],'stats':{'patched_sites':1}}))
@@ -95,8 +95,8 @@ for name in ('main','subsdk2','sdk'):
         (self.root / 'tools/build_game.py').write_text('''
 import pathlib, sys
 a=sys.argv; out=pathlib.Path(a[a.index('--out')+1]); out.mkdir(parents=True,exist_ok=True)
-assert a[a.index('--version')+1]=='smg2v131' and '--runtime-lib' not in a
-assert '--full-build' in a and pathlib.Path(a[a.index('--expected')+1]).name=='expected-smg2v131.json'
+assert a[a.index('--version')+1]=='smg1v131072' and '--runtime-lib' not in a
+assert '--full-build' in a and pathlib.Path(a[a.index('--expected')+1]).name=='expected-smg1v131072.json'
 (out/('galaxy.exe' if sys.platform=='win32' else 'galaxy')).write_bytes(b'synthetic executable')
 (out/'romfs-index.bin').write_bytes(b'synthetic index')
 (out/'obj').mkdir(exist_ok=True)
@@ -580,7 +580,7 @@ assert '--full-build' in a and pathlib.Path(a[a.index('--expected')+1]).name=='e
         code, events = self.run_install()
         self.assertEqual(code, 0, events)
         state = b.statefile.load(self.dest, b.STATE)
-        self.assertEqual(state['game'], 'smg2v131')
+        self.assertEqual(state['game'], 'smg1v131072')
         self.assertEqual(set(state['steps']), {'dkb_data','lift','compile','dkb_renhdrum','dkb_verify'})
         self.assertEqual((self.dest/'exefs/main').read_bytes(), (self.exefs/'main').read_bytes())
         self.assertTrue((self.dest/('galaxy' + b.EXE)).is_file())
@@ -910,7 +910,7 @@ assert '--full-build' in a and pathlib.Path(a[a.index('--expected')+1]).name=='e
 
     def test_incomplete_romfs_folder_is_refused_and_extra_files_only_warn(self):
         # The synthetic folder holds 2 files; the version file says how many a complete RomFS has (#632).
-        path = self.root / 'tools/data/expected-smg2v131.json'
+        path = self.root / 'tools/data/expected-smg1v131072.json'
         expected = json.loads(path.read_text())
         path.write_text(json.dumps({**expected, 'romfs_file_count': 3, 'display_version': '1.0.0'}))
         code, events = self.run_install()

@@ -119,7 +119,7 @@ def _vulkan_library():
 
 
 def _exefs():
-    for d in (ROOT / 'build' / 'extracted' / 'smg2v131' / 'exefs',):
+    for d in (ROOT / 'build' / 'extracted' / 'smg1v131072' / 'exefs',):
         if (d / 'main').is_file():
             return d
     return None
@@ -141,7 +141,7 @@ TOOLS = {
     'vulkan_library': ('Vulkan import library', _vulkan_library),
     'layer_path': ('folder with VkLayer_khronos_validation.json', _layer_dir),
     'exefs': ('your dump\'s ExeFS folder (main, sdk, main.npdm)', _exefs),
-    'game_exe': ('your build of the game (tools/build_game.py)', lambda: _first(ROOT / 'build' / 'smg2v131' / ('galaxy' + EXE))),
+    'game_exe': ('your build of the game (tools/build_game.py)', lambda: _first(ROOT / 'build' / 'smg1v131072' / ('galaxy' + EXE))),
 }
 # Placeholders that are not tools.
 BUILTIN = {'root', 'out', 'gpu_name'}

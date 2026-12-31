@@ -34,9 +34,9 @@ NESTED = '.dkb-setup'   # the work folder's parent: beside the install folder, o
 # Written last by a --prepare run that finished, and removed when the next one starts: RecompLauncher's prepare.done
 # (recomplauncher.json), so a run that stopped, or a game built before this file existed, counts as not set up
 PREPARE_DONE = '.galaxy-setup-done'
-GAME = 'smg2v131'
-MODULES = ('main', 'subsdk2', 'sdk')   # the modules lifted and linked (docs/galaxy-plan.md F0)
-TARGETS = (GAME,)   # the one supported version, 1.3.1; tools/data/expected-<target>.json
+GAME = 'smg1v131072'
+MODULES = ('main', 'subsdk0', 'sdk')   # the modules lifted and linked (docs/galaxy-plan.md, Galaxy 1)
+TARGETS = (GAME,)   # the one supported version, 1.2.0 (v131072); tools/data/expected-<target>.json
 POSIX = os.name != 'nt'
 EXE = '.exe' if os.name == 'nt' else ''
 CHUNK = 8 << 20

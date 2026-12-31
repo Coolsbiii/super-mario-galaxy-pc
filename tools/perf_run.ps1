@@ -55,9 +55,9 @@
 param(
     [ValidateSet('first', 'repeat')] [string]$Visit = 'first',
     [string]$From = '',
-    [string]$Exe = 'build\smg2v131\galaxy.exe',
-    [string]$Exefs = 'build\extracted\smg2v131\exefs',
-    [string]$Romfs = 'build\extracted\smg2v131\romfs',
+    [string]$Exe = 'build\smg1v131072\galaxy.exe',
+    [string]$Exefs = 'build\extracted\smg1v131072\exefs',
+    [string]$Romfs = 'build\extracted\smg1v131072\romfs',
     [int]$Seconds = 180,
     [int]$SampleSeconds = 5,
     [int]$WarmAfter = 60,

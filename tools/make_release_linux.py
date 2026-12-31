@@ -212,7 +212,7 @@ def runtime_lib(out, llvm, sysroot):
     build = CHECK / f'rtlib-{GAME}'
     shutil.rmtree(build, ignore_errors=True)
     if STUB:
-        version = 'smg2v131'
+        version = 'smg1v131072'
         gen = STUB_GEN
     else:
         version = mr.lifted_version()
@@ -654,7 +654,7 @@ def main():
     mr.GAME = GAME   # mr.build_sources and mr.lifted_version read the game from there
     if args.stub:
         STUB = True
-        STUB_GEN = ROOT / 'tools' / 'ci' / 'stub' / 'smg2v131'
+        STUB_GEN = ROOT / 'tools' / 'ci' / 'stub' / 'smg1v131072'
     out = args.out.resolve()
     if args.fetch_toolchain:
         out.mkdir(parents=True, exist_ok=True)

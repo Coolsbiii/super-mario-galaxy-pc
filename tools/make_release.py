@@ -108,7 +108,7 @@ RUNTIME_SUFFIXES = {'.h', '.inc', '.ico'}   # .ico: the installer window icon
 # Bananza builds the whole runtime from source at install time (installer/galaxy.py, build_game.py --full-build), so
 # the folder carries every runtime source instead of libgalaxyrt.a.
 GAME = 'galaxy'
-GAMES = {'galaxy': dict(lifted=('smg2v131',), name='Galaxy-Setup')}
+GAMES = {'galaxy': dict(lifted=('smg1v131072',), name='Galaxy-Setup')}
 GALAXY_TOOLS_FILES = ['dkb_pack_romfs.py']
 
 PROBES = ['--probe-kernel', '--probe-vkexec', '--probe-nvn-tex', '--probe-shader']
