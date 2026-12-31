@@ -59,11 +59,17 @@ the Galaxy Recomp chassis (DKB Recomp ← TotK Recomp 0.2.8) that its sibling *S
     PixelDrain (`FiyXRP5g`) 404; the 1G+1U XCI's MediaFire (`gufsym4je6x959i`) was DMCA'd 2026-11-29, its Drive
     (`1-uJDLp-9H9QVqvsQ5kzkHId6QyjjqW68`) deleted and its PixelDrain (`NUMZDffX`) 404; the VikingFile slugs never
     rendered a link. taodung's own 1Fichier link for the base is removed too (violation notice).
-  - **AkiraBox has no Cloudflare.** Its bundle reads `/api/limits` (`current.downloadWaitingTime`,
-    `current.downloadCaptcha`) then calls `POST /api/files/<id>/download` with `{captcha}` and answers `{url}`;
-    `scripts/ci/akira_get.py` + `akira.yml` do that, fetch the file with parallel ranges, unpack it, build hactool,
-    run `ticket_keys.py`, try the Program NCA's ExeFS and cache the NSP on the `smg1-taodung` release. AkiraBox holds
-    the update 1.3.1 (`qPez4Bog5mOY`) and the XCI-BIN parts (`1RgzR4PkRmbp`, `k0emb0XalzVb`), not the base NSP.
+  - **AkiraBox has no Cloudflare**, only a Cloudflare **Turnstile** widget. Its bundle reads `/api/limits`
+    (`current.downloadWaitingTime`, `current.downloadCaptcha`) then calls `POST /api/files/<id>/download` with
+    `{captcha}` and answers `{url}`; without a token that POST is 403. `scripts/ci/akira_get.py` + `akira.yml` do
+    that, fetch the file with parallel ranges, unpack it, build hactool, run `ticket_keys.py`, try the Program NCA's
+    ExeFS and cache the NSP on the `smg1-taodung` release. AkiraBox holds the update 1.3.1 (`qPez4Bog5mOY`) and the
+    XCI-BIN parts (`1RgzR4PkRmbp`, `k0emb0XalzVb`), not the base NSP. **Turnstile on GitHub runners ends in
+    `Error: 600010` (bot behaviour detected)** — headed Chromium, headed Google Chrome (`channel="chrome"`) and its
+    click fallback (`akira_browser_get.py`) all stay on "Tick the box above first". The **phone browser** passes it
+    at once and puts the signed `https://akirabox.com/download/e1.…` link in `#download`, but that link is bound to
+    the device that opened the page: a runner fetching it gets a 62 KB HTML page / `403 Access denied` from
+    `download.akirabox.com`, so it only really works from the phone itself.
   - `scripts/ci/ticket_keys.py` decrypts `.tik` common tickets out of an NSP with `titlekek_<keygen>` from
     prod.keys into hactool's title.keys format (masked keys in its log).
 - **Emulator-scene NSPs are usually ticketless like ours**, so the next try is a console-dumped NSP with its `.tik`
