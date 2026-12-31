@@ -1447,6 +1447,8 @@ assert '--full-build' in a and pathlib.Path(a[a.index('--expected')+1]).name=='e
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_dest_only_resume_uses_galaxy_dispatch_on_python312(self):
+        if not (ROOT / 'tools/data/expected-smg1v131072.json').is_file():
+            self.skipTest('tools/data/expected-smg1v131072.json is not in the checkout yet (the pinned ExeFS hashes)')
         self.assertEqual(self.run_install()[0], 0)
         result = subprocess.run([sys.executable, '-m', 'installer', '--dest', str(self.dest)],
                                 cwd=ROOT, capture_output=True, text=True)
