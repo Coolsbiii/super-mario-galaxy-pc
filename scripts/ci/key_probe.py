@@ -293,26 +293,27 @@ def datanodes_probe():
         show("datanodes probe", [f"error: {e}"])
 
 
-def sites_probe():
-    pages = {
-        "nsw2u": "https://nsw2u.com/?s=super+mario+galaxy",
-        "nsw2u_org": "https://nsw2u.org/?s=super+mario+galaxy",
-        "ziperto": "https://www.ziperto.com/?s=super+mario+galaxy",
-        "romspure": "https://romspure.cc/?s=super+mario+galaxy",
-        "nswgame": "https://nswgame.com/?s=super+mario+galaxy",
+def hosts_probe():
+    tests = {
+        "1fichier": "https://1fichier.com/?0r19ayd3ylllfnui0rxo&af=3743721",
+        "send_now": "https://send.now/zemq17gxe7xj",
+        "vikingfile": "https://vikingfile.com/f/aZvVm4KlrZ",
+        "megaup": "https://megaup.net/a4fa21222329c5284483a14c346a4736/Super_Mario_Galaxy_[010099C022B96800][v327680][taodung.com].rar",
     }
-    for label, url in pages.items():
+    for label, url in tests.items():
         try:
-            final, raw = get(url, limit=600_000, timeout=30)
-            text = raw.decode("utf-8", "replace")
-            links = sorted({l for l in re.findall(r'https?://[^"\'\s<>]+', text)
-                            if re.search(r"(?i)(mario|galaxy|010099)", l)})
-            hosts = sorted({re.sub(r"https?://([^/]+).*", r"\1", l) for l in re.findall(r'https?://[^"\'\s<>]+', text)})
-            show(f"site {label}", [f"{url} -> {final} ({len(text)} B)", f"hosts: {hosts[:20]}", *links[:12]])
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=40) as r:
+                body = r.read(400_000).decode("utf-8", "replace")
+                forms = re.findall(r"<form[^>]*>", body)[:3]
+                hrefs = [h for h in sorted(set(re.findall(r'href="([^"]+)"', body))) if re.search(r"(?i)download|dl|\.rar|file", h)][:12]
+                scripts = re.findall(r"<script[^>]*src=\"([^\"]+)\"", body)[:5]
+                show(f"host {label}", [f"{r.status} {r.geturl()} ({len(body)} B)", f"title: {re.findall(r'<title>(.*?)</title>', body)[:1]}",
+                                       f"forms: {forms}", f"hrefs: {hrefs}", f"scripts: {scripts}"])
         except Exception as e:  # noqa: BLE001
-            show(f"site {label}", [f"error: {e}"])
+            show(f"host {label}", [f"error: {e}"])
 
 
 if __name__ == "__main__":
-    sites_probe()
+    hosts_probe()
     sys.exit(0)
