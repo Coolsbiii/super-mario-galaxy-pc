@@ -276,18 +276,29 @@ def pfs0_listing(label, zip_url, member_substr, want=65536):
 
 
 def datanodes_probe():
+    base = "https://datanodes.to"
     url = "https://datanodes.to/axcutt6zfbu7/Super-Mario-Galaxy-Switch-XCI-Base-Game.rar"
     try:
         final, raw = get(url, limit=600_000, timeout=40)
         text = raw.decode("utf-8", "replace")
         scripts = [s for s in re.findall(r"<script[^>]*src=\"([^\"]+)\"", text) if s.startswith("/")]
-        show("datanodes page", [f"landed {final} ({len(text)} B)", f"scripts: {scripts[:3]}"])
+        chunks = []
         for src in scripts[:2]:
-            _, js = get("https://datanodes.to" + src, limit=3_000_000, timeout=60)
+            _, js = get(base + src, limit=3_000_000, timeout=60)
             code = js.decode("utf-8", "replace")
-            lits = re.findall(r'["\'`]([^"\'`\n]{2,120})["\'`]', code)
-            keep = sorted({s for s in lits if re.search(r"(?i)(^/|api|download|free|link|wait|turnstile|token)", s)})
-            show(f"js {src} ({len(code)} B, {len(lits)} literals)", keep[:120])
+            chunks += re.findall(r'"\./([A-Za-z0-9_\-\.]+\.js)"', code) + re.findall(r"'\./([A-Za-z0-9_\-\.]+\.js)'", code)
+        chunks = sorted(set(chunks))
+        show("datanodes app", [f"landed {final}", f"scripts: {scripts[:2]}", f"chunks: {chunks[:40]}"])
+        folder = scripts[0].rsplit("/", 1)[0] if scripts else "/theme_2023/dist/assets"
+        for name in [c for c in chunks if re.search(r"(?i)download|countdown|file|link", c)][:6]:
+            try:
+                _, js = get(f"{base}{folder}/{name}", limit=1_500_000, timeout=40)
+                code = js.decode("utf-8", "replace")
+                lits = re.findall(r'["\'`]([^"\'`\n]{2,140})["\'`]', code)
+                keep = sorted({s for s in lits if re.search(r"(?i)(^/|api/|download|free|link|turnstile|token|wait|\.php)", s)})
+                show(f"chunk {name} ({len(code)} B)", keep[:90])
+            except Exception as e:  # noqa: BLE001
+                show(f"chunk {name}", [f"error: {e}"])
     except Exception as e:  # noqa: BLE001
         show("datanodes probe", [f"error: {e}"])
 
