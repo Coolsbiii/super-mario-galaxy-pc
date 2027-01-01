@@ -249,6 +249,56 @@ def default_dest(base):
     return str(Path(base).parent / 'Galaxy')
 
 
+DUMP_MAX_CHILDREN = 200   # folders checked under one place (a Downloads folder can hold hundreds)
+
+
+def _dump_in(folder):
+    """(exefs, romfs) when folder itself holds both (any case), else None. Never raises."""
+    try:
+        entries = list(Path(folder).iterdir())
+    except OSError:
+        return None
+    exefs = next((p for p in entries if p.is_dir() and p.name.lower() == 'exefs'), None)
+    romfs = next((p for p in entries if p.is_dir() and p.name.lower() == 'romfs'), None)
+    return (str(exefs), str(romfs)) if exefs is not None and romfs is not None else None
+
+
+def find_dump(roots):
+    """The first extracted dump (a folder holding exefs/ and romfs/, or one folder inside it: dump tools unpack into
+    a named folder) among roots: (exefs, romfs) paths, or None. Never raises; the window fills the form with it so a
+    newcomer does not have to browse for the two folders."""
+    for root in roots:
+        found = _dump_in(root)
+        if found:
+            return found
+        try:
+            children = sorted(p for p in Path(root).iterdir() if p.is_dir())
+        except OSError:
+            continue
+        for child in children[:DUMP_MAX_CHILDREN]:
+            found = _dump_in(child)
+            if found:
+                return found
+    return None
+
+
+def dump_search_roots(root):
+    """Where the window looks for a dump on its own: the setup folder, the folder above it, the current folder, and
+    the user's Downloads, Desktop and Documents."""
+    home = Path.home()
+    candidates = [Path(root), Path(root).parent, Path.cwd(), home / 'Downloads', home / 'Desktop', home / 'Documents']
+    seen, roots = set(), []
+    for candidate in candidates:
+        try:
+            key = str(candidate.resolve()).lower()
+        except OSError:
+            continue
+        if key not in seen and candidate.is_dir():
+            seen.add(key)
+            roots.append(candidate)
+    return roots
+
+
 VERIFY_INPUTS = ('compile',)   # the steps whose keys make up dkb_verify's (installer/galaxy.py Prepare.key)
 
 

@@ -21,8 +21,8 @@ sys.path.insert(0, str(ROOT))
 from installer import layout as layouts  # noqa: E402
 from installer import state as statefile  # noqa: E402
 from installer.guilogic import (Catalog, DONE, FAILED, Form, GAME_EXE, Model, PENDING, Process, RUNNING,  # noqa: E402
-                                SKIPPED, UI_LANGUAGES, amount, describe_event, parse_line,
-                                windows_ui_language)
+                                SKIPPED, UI_LANGUAGES, amount, describe_event, dump_search_roots, find_dump,
+                                parse_line, windows_ui_language)
 
 START = {'type': 'start', 'release': 'r1', 'mode': 'install', 'dest': 'D:\\T', 'log': 'D:\\T.log',
          'steps': ['check', 'dkb_data', 'lift', 'compile', 'dkb_verify', 'cleanup']}
@@ -263,6 +263,18 @@ class FormTest(unittest.TestCase):
     def _mkdir(path):
         path.mkdir(parents=True, exist_ok=True)
         return path
+
+    def test_find_dump_spots_a_loose_and_a_nested_dump(self):
+        loose = self._mkdir(self.dir / 'loose')
+        for name in ('ExeFS', 'RomFS'):
+            self._mkdir(loose / name)
+        self.assertEqual(find_dump([loose]), (str(loose / 'ExeFS'), str(loose / 'RomFS')))
+        holder = self._mkdir(self.dir / 'holder' / '010099C022B96000')
+        for name in ('exefs', 'romfs'):
+            self._mkdir(holder / name)
+        self.assertEqual(find_dump([self.dir / 'holder']), (str(holder / 'exefs'), str(holder / 'romfs')))
+        self.assertIsNone(find_dump([self._mkdir(self.dir / 'empty'), self.dir / 'missing']))
+        self.assertIn(self.dir, dump_search_roots(self.dir))
 
 
 class CatalogTest(unittest.TestCase):

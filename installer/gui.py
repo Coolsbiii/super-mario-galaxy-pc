@@ -39,8 +39,8 @@ from . import layout as layouts
 from . import update
 from .runner import InstallError
 from .guilogic import (STEP_ORDER, DONE, FAILED, GAME_EXE, PENDING, RUNNING, SKIPPED, UI_LANGUAGES, Catalog, Form, Launcher, Model,
-                       Process, Settings, amount, default_dest, default_game_language, describe_event, install_state,
-                       parse_line, play_command, play_env, previous_version, release_page,
+                       Process, Settings, amount, default_dest, default_game_language, describe_event, dump_search_roots,
+                       find_dump, install_state, parse_line, play_command, play_env, previous_version, release_page,
                        update_status, windows_ui_language)
 
 POLL_MS = 100
@@ -237,6 +237,7 @@ class App:
             self.frames.update(home=self.build_home(), update=self.build_update())
         self.vars['lang'].set(self.lang_label(self.lang_code))
         self.vars['dest'].trace_add('write', lambda *_: self.refresh_form())
+        self.autofill_dump()
         if launcher:
             self.vars['dest'].set(self.settings.dest or default_dest(launcher.base))
             state = install_state(self.settings.dest)
@@ -252,6 +253,17 @@ class App:
             if check_updates:
                 self.update_label = ttk.Label(self.body, style='Warn.TLabel', cursor='hand2')
                 threading.Thread(target=self.check_update, daemon=True).start()
+
+    def autofill_dump(self):
+        """Fill the dump folders from a dump found beside the setup or in the user's folders, and a first install
+        folder when none is recorded, so the first screen is ready to go without browsing."""
+        if not self.vars['exefs'].get().strip() and not self.vars['romfs'].get().strip():
+            found = find_dump(dump_search_roots(self.layout.root))
+            if found:
+                self.vars['exefs'].set(found[0])
+                self.vars['romfs'].set(found[1])
+        if not self.launcher and not self.vars['dest'].get().strip():
+            self.vars['dest'].set(default_dest(self.layout.root))
 
     def later(self, fn, *args):
         """fn(*args) on Tk's thread, from a worker thread; nothing once the window is gone."""
