@@ -14,7 +14,9 @@ are needed. One build is supported, pinned by the SHA-256 of its ExeFS (`smg2v13
 
 1. Unpacks `Galaxy-Setup-<version>-windows-x64.zip` anywhere and starts `Galaxy-Setup.exe` (or starts
    `Galaxy-Launcher.exe`, below).
-2. Picks the ExeFS and RomFS folders, the game language and the install folder.
+2. Picks the ExeFS and RomFS folders, the game language and the install folder. When an extracted dump sits beside
+   the setup, in the current folder, or in Downloads, Desktop or Documents, the window finds it and fills the two
+   folders and a first install folder in by itself, so Start is the only click left.
 3. Waits: about two minutes on an 8-core CPU. The window shows each step and its progress.
 4. Plays `galaxy.exe` from the install folder.
 
