@@ -1,5 +1,5 @@
 """Command line: python -m installer --source DIR --dest DIR [--package DIR] (a folder holding exefs/ and romfs/ of
-              Super Mario Galaxy 2 1.3.1)
+              Super Mario Galaxy 1.2.0)
               or python -m installer --exefs DIR --romfs DIR --dest DIR [--package DIR]
 
 A first install needs the game files. On a folder with galaxy-install.json (resume after a cancel or failure, or update
@@ -88,7 +88,7 @@ def main(argv=None):
     ap.add_argument('--uninstall', action='store_true',
                     help='remove the install in --dest and its build files; keeps profile/ and galaxy.ini')
     ap.add_argument('--delete-saves', action='store_true', help='with --uninstall: also delete profile/ and galaxy.ini')
-    ap.add_argument('--exefs', type=Path, help='Super Mario Galaxy 2 1.3.1 ExeFS folder')
+    ap.add_argument('--exefs', type=Path, help='Super Mario Galaxy 1.2.0 ExeFS folder')
     ap.add_argument('--romfs', type=Path, help='RomFS folder (loose files, or a packed romfs.bin/index.json folder)')
     ap.add_argument('--romfs-in-place', action='store_true',
                     help='the game reads the --romfs folder where it is instead of a packed copy in the install; '

@@ -1084,7 +1084,7 @@ static void header_galaxy(float scale, const char *version) {
     dl->AddRectFilled(p, ImVec2(p.x + w, p.y + hh - tie), IM_COL32(8, 10, 28, 255), 8 * scale, ImDrawFlags_RoundCornersTop);
     draw_star(dl, ImVec2(p.x + hh * 0.85f, p.y + (hh - tie) * 0.52f), hh * 0.4f);
     float size = fs * 1.2f, tx = p.x + hh * 2.0f, ty = p.y + (hh - tie - size) * 0.5f;
-    draw_display(dl, ImVec2(tx, ty), size, IM_COL32(255, 214, 90, 255), "SUPER MARIO GALAXY 2  \xC2\xB7  PC RECOMP", 2.5f * scale,
+    draw_display(dl, ImVec2(tx, ty), size, IM_COL32(255, 214, 90, 255), "SUPER MARIO GALAXY  \xC2\xB7  PC RECOMP", 2.5f * scale,
                  1.2f * scale);
     float vw = ImGui::CalcTextSize(version).x;
     dl->AddText(ImVec2(p.x + w - vw - 14 * scale, p.y + (hh - tie - fs) * 0.5f), ImGui::GetColorU32(ImGuiCol_TextDisabled),

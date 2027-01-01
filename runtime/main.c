@@ -144,7 +144,7 @@ static void log_open(int game) {
     plat_append_write(g_log_file, g_log_early, n);
     g_log_bytes = n;
     __atomic_store_n(&g_log_state, LOG_FILE, __ATOMIC_RELEASE);
-    rt_log("version: %s (%s %s)", rt_port_version, "Super Mario Galaxy 2", rt_game_display);
+    rt_log("version: %s (%s %s)", rt_port_version, "Super Mario Galaxy", rt_game_display);
     rt_log("log: %s", g_log_path);
 }
 
@@ -360,7 +360,7 @@ static void crash_handler(const PlatCrash *x) {
     else rt_logf("  not on a guest thread\n");
     // Launchers may show only the end of the log, after the register dump and the frame chain.
     rt_logf("Crash summary: %s %s (%s), %s (%#x) at %s+%#llx",
-            "Super Mario Galaxy 2", rt_game_display, rt_port_version,
+            "Super Mario Galaxy", rt_game_display, rt_port_version,
             x->what, x->code, x->module ? x->module : "galaxy", (unsigned long long)x->offset);
     if (f) rt_logf(", %s", ldr_describe(f, d, sizeof d));
     rt_log_raw("\n", 1);
@@ -758,7 +758,7 @@ int main(int argc, char **argv) {
             // The port version (VERSION, plus the commit of a checkout) and the game it was built for, so a report says
             // which build it came from.
             printf("%s %s (%s %s)\n", "galaxy", rt_port_version,
-                   "Super Mario Galaxy 2", rt_game_display);
+                   "Super Mario Galaxy", rt_game_display);
             return 0;
         } else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
             printf("%s [--exefs DIR] [--romfs DIR] [--profile DIR] [--set KEY=VALUE ...] [--seconds S]\n"

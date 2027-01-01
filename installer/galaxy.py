@@ -1,4 +1,4 @@
-"""Validated Super Mario Galaxy 2 1.3.1 installs from ExeFS and RomFS folders. No NCA extraction or keys.
+"""Validated Super Mario Galaxy 1.2.0 installs from ExeFS and RomFS folders. No NCA extraction or keys.
 
 The existing runner owns step events and atomic checkpoints. Game-derived temporary files stay in a separately
 marked task directory; only verified files enter the portable destination. No prebuilt TotK runtime is reused.
