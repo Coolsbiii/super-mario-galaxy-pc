@@ -1,14 +1,14 @@
 # Installer
 
-The setup turns the player's own copy of *Super Mario Galaxy 2* into a playable folder. The release carries no game
+The setup turns the player's own copy of *Super Mario Galaxy* into a playable folder. The release carries no game
 data and no code derived from the game: the setup lifts and compiles the game on the player's machine.
 
-## Super Mario Galaxy 2, update 1.3.1
+## Super Mario Galaxy, update 1.2.0
 
-The setup takes the ExeFS of update 1.3.1 (`main`, `subsdk2`, `sdk`, `main.npdm`) and the RomFS with the base and the
+The setup takes the ExeFS of update 1.2.0 (`main`, `subsdk0`, `sdk`, `main.npdm`) and the RomFS with the base and the
 update merged, as folders (`--exefs`, `--romfs`, or `--source` for a folder holding `exefs/` and `romfs/`). No keys
-are needed. One build is supported, pinned by the SHA-256 of its ExeFS (`smg2v131`,
-`tools/data/expected-smg2v131.json`); any other ExeFS fails this check before the setup creates output or logs.
+are needed. One build is supported, pinned by the SHA-256 of its ExeFS (`smg1v131072`,
+`tools/data/expected-smg1v131072.json`); any other ExeFS fails this check before the setup creates output or logs.
 
 ## What the player does
 
