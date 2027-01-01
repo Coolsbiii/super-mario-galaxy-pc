@@ -24,22 +24,33 @@ def log(*a):
 
 
 def resolve_browser(file_id, timeout_s=150):
-    from playwright.sync_api import sync_playwright
+    try:
+        from patchright.sync_api import sync_playwright
+        engine = "patchright"
+    except Exception:  # noqa: BLE001
+        from playwright.sync_api import sync_playwright
+        engine = "playwright"
 
     headed = os.environ.get("VIKING_HEADED", "") == "1"
-    channel = os.environ.get("BROWSER_CHANNEL") or None
     with sync_playwright() as p:
-        args = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-blink-features=AutomationControlled"]
+        ctx = None
         try:
-            browser = p.chromium.launch(channel=channel, headless=not headed,
-                                        ignore_default_args=["--enable-automation"], args=args)
+            profile = Path("build/akira-profile")
+            profile.mkdir(parents=True, exist_ok=True)
+            ctx = p.chromium.launch_persistent_context(
+                str(profile), headless=not headed, locale="en-US",
+                viewport={"width": 1280, "height": 900},
+                args=["--no-sandbox", "--disable-dev-shm-usage"],
+            )
+            page = ctx.pages[0] if ctx.pages else ctx.new_page()
         except Exception as e:  # noqa: BLE001
-            log(f"channel {channel} launch failed ({str(e)[:120]}), using bundled Chromium")
-            channel = None
-            browser = p.chromium.launch(headless=not headed, ignore_default_args=["--enable-automation"], args=args)
-        ctx = browser.new_context(viewport={"width": 1280, "height": 900}, locale="en-US")
-        page = ctx.new_page()
-        log(f"launch: headed={headed} channel={channel}")
+            log(f"persistent launch failed ({str(e)[:120]}); plain launch")
+            browser = p.chromium.launch(headless=not headed, ignore_default_args=["--enable-automation"],
+                                        args=["--no-sandbox", "--disable-dev-shm-usage",
+                                              "--disable-blink-features=AutomationControlled"])
+            ctx = browser.new_context(viewport={"width": 1280, "height": 900}, locale="en-US")
+            page = ctx.new_page()
+        log(f"launch: headed={headed} engine={engine}")
         page.on("console", lambda m: log("console:", m.type, m.text[:200]) if m.type in ("error", "warning") else None)
         found = {}
 
@@ -129,7 +140,10 @@ def resolve_browser(file_id, timeout_s=150):
             ua = page.evaluate("() => navigator.userAgent")
         except Exception:  # noqa: BLE001
             ua = akira_get.UA
-        browser.close()
+        try:
+            ctx.close()
+        except Exception:  # noqa: BLE001
+            pass
     return (found.get("json") or {}).get("url"), cookies, ua
 
 

@@ -54,9 +54,9 @@ jobs:
           sudo apt-get install -y -qq unar libmbedtls-dev p7zip-full zstd
           if [ "$USE_URL" != "1" ]; then
             sudo apt-get install -y -qq xvfb
-            python -m pip install --quiet playwright
+            python -m pip install --quiet playwright patchright
             python -m playwright install --with-deps chromium
-            python -m playwright install chrome || true
+            python -m patchright install --with-deps chromium || true
           fi
       - name: Fetch the file
         env:
